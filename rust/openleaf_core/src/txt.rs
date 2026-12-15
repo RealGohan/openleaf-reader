@@ -1,4 +1,4 @@
-use crate::models::{BlockKind, ChapterContent, ChapterSummary, OpenLeafError, ReaderBlock};
+use crate::models::{BlockKind, BookSearchHit, ChapterContent, ChapterSummary, OpenLeafError, ReaderBlock};
 use std::fs;
 use std::path::Path;
 
@@ -53,4 +53,32 @@ pub fn read_txt_chapter(path: &Path, index: u32) -> Result<ChapterContent, OpenL
         title: format!("Section {}", idx + 1),
         blocks: sections[idx].clone(),
     })
+}
+
+/// Searches all generated sections in a TXT file for case-insensitive matches.
+pub fn search_txt_book(path: &Path, query: &str) -> Result<Vec<BookSearchHit>, OpenLeafError> {
+    let needle = query.trim().to_ascii_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sections = parse_txt_sections(path)?;
+    let mut hits = Vec::new();
+    for (idx, blocks) in sections.iter().enumerate() {
+        let ch_title = format!("Section {}", idx + 1);
+        let total_blocks = blocks.len().max(1);
+        for (b_idx, block) in blocks.iter().enumerate() {
+            if let Some(byte_pos) = block.text.to_ascii_lowercase().find(&needle) {
+                hits.push(BookSearchHit {
+                    chapter_index: idx as u32,
+                    chapter_title: ch_title.clone(),
+                    snippet: crate::fb2::extract_context_snippet(&block.text, byte_pos, needle.len()),
+                    scroll_offset: (b_idx as f64) / (total_blocks as f64),
+                });
+                if hits.len() >= 60 {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
+    Ok(hits)
 }

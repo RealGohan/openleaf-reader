@@ -7,6 +7,9 @@ pub enum BookFormat {
     Pdf,
     Txt,
     Cbz,
+    Fb2,
+    Cbr,
+    Cbt,
 }
 
 impl BookFormat {
@@ -17,6 +20,9 @@ impl BookFormat {
             BookFormat::Pdf => "pdf",
             BookFormat::Txt => "txt",
             BookFormat::Cbz => "cbz",
+            BookFormat::Fb2 => "fb2",
+            BookFormat::Cbr => "cbr",
+            BookFormat::Cbt => "cbt",
         }
     }
 
@@ -31,6 +37,12 @@ impl BookFormat {
             Some(BookFormat::Txt)
         } else if lower.ends_with(".cbz") {
             Some(BookFormat::Cbz)
+        } else if lower.ends_with(".fb2") || lower.ends_with(".fb2.zip") {
+            Some(BookFormat::Fb2)
+        } else if lower.ends_with(".cbr") {
+            Some(BookFormat::Cbr)
+        } else if lower.ends_with(".cbt") {
+            Some(BookFormat::Cbt)
         } else {
             None
         }
@@ -189,6 +201,12 @@ pub struct LibraryBook {
     pub is_finished: bool,
     #[serde(default)]
     pub comic_direction: ComicDirection,
+    #[serde(default)]
+    pub shelves: Vec<String>,
+    #[serde(default)]
+    pub series_name: Option<String>,
+    #[serde(default)]
+    pub volume_number: Option<u32>,
 }
 
 /// Table-of-contents entry for an EPUB or TXT book.
@@ -236,6 +254,48 @@ pub struct Bookmark {
     pub created_at_epoch_sec: i64,
 }
 
+/// Color tag for reader text highlights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
+pub enum HighlightColor {
+    #[default]
+    Yellow,
+    Mint,
+    Pink,
+    Blue,
+}
+
+/// Saved text highlight and optional margin note attached to a passage.
+#[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
+pub struct Highlight {
+    pub id: String,
+    pub book_id: String,
+    pub chapter_index: u32,
+    pub scroll_offset: f64,
+    pub excerpt: String,
+    pub note: String,
+    pub color: HighlightColor,
+    pub created_at_epoch_sec: i64,
+}
+
+/// Search match inside a book's chapters.
+#[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
+pub struct BookSearchHit {
+    pub chapter_index: u32,
+    pub chapter_title: String,
+    pub snippet: String,
+    pub scroll_offset: f64,
+}
+
+/// Dictionary definition result cached locally after lookup.
+#[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
+pub struct DictionaryEntry {
+    pub word: String,
+    pub phonetic: Option<String>,
+    pub part_of_speech: String,
+    pub definitions: Vec<String>,
+    pub from_cache: bool,
+}
+
 /// Daily reading summary for streak/calendar rendering.
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
 pub struct DailyReadingDay {
@@ -268,6 +328,24 @@ pub enum ReaderTheme {
     Amoled,
 }
 
+/// Typography typeface options for the reflowable reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
+pub enum ReaderFontFamily {
+    #[default]
+    Serif,
+    Sans,
+    Mono,
+    Lexend,
+}
+
+fn default_margin_dp() -> u32 {
+    24
+}
+
+fn default_true() -> bool {
+    true
+}
+
 /// Persisted reader typography and daily reading goal settings.
 #[derive(Debug, Clone, Serialize, Deserialize, uniffi::Record)]
 pub struct ReaderPreferences {
@@ -275,6 +353,14 @@ pub struct ReaderPreferences {
     pub line_height_multiplier: f32,
     pub theme: ReaderTheme,
     pub daily_goal_minutes: u32,
+    #[serde(default)]
+    pub font_family: ReaderFontFamily,
+    #[serde(default = "default_margin_dp")]
+    pub margin_dp: u32,
+    #[serde(default = "default_true")]
+    pub volume_key_paging: bool,
+    #[serde(default = "default_true")]
+    pub two_page_landscape: bool,
 }
 
 impl Default for ReaderPreferences {
@@ -284,8 +370,41 @@ impl Default for ReaderPreferences {
             line_height_multiplier: 1.55,
             theme: ReaderTheme::Sepia,
             daily_goal_minutes: 15,
+            font_family: ReaderFontFamily::Serif,
+            margin_dp: 24,
+            volume_key_paging: true,
+            two_page_landscape: true,
         }
     }
+}
+
+/// Infers a normalized series name and optional volume/chapter number from a book or comic title.
+pub fn detect_series_and_volume(title: &str) -> (Option<String>, Option<u32>) {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return (None, None);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let markers = [
+        " volume ", " vol. ", " vol ", " v.", " book ", " chapter ", " ch. ", " ch ", " ep. ",
+        " episode ", " issue ", " part ", " #",
+    ];
+    for marker in markers {
+        if let Some(pos) = lower.rfind(marker) {
+            let after = trimmed[pos + marker.len()..].trim();
+            let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(num) = digits.parse::<u32>() {
+                let series = trimmed[..pos]
+                    .trim_end_matches(|c: char| c == ',' || c == '-' || c == ':' || c == '(' || c.is_whitespace())
+                    .trim()
+                    .to_string();
+                if series.len() >= 2 {
+                    return (Some(series), Some(num));
+                }
+            }
+        }
+    }
+    (None, None)
 }
 
 /// Structured error type surfaced to Kotlin via UniFFI.

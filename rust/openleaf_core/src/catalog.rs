@@ -536,13 +536,18 @@ fn try_download_candidate(
     let lower_url = resolved_url.to_ascii_lowercase();
     let final_format = if n >= 5 && &header[..5] == b"%PDF-" {
         BookFormat::Pdf
+    } else if n >= 4 && &header[..4] == b"Rar!" {
+        BookFormat::Cbr
     } else if n >= 4 && &header[..4] == b"PK\x03\x04" {
         if resolved_format == BookFormat::Cbz
+            || resolved_format == BookFormat::Cbr
             || lower_url.contains(".cbz")
             || content_type.contains("cbz")
             || content_type.contains("comicbook")
         {
             BookFormat::Cbz
+        } else if resolved_format == BookFormat::Fb2 || lower_url.contains(".fb2") {
+            BookFormat::Fb2
         } else if resolved_format == BookFormat::Pdf {
             if crate::cbz::list_cbz_pages(&tmp_path).is_ok()
                 && crate::epub::parse_epub_metadata(&tmp_path).is_err()
@@ -1062,6 +1067,9 @@ pub fn parse_opds_browse_page(
     let mut cover_url: Option<String> = None;
     let mut epub_url: Option<String> = None;
     let mut cbz_url: Option<String> = None;
+    let mut cbr_url: Option<String> = None;
+    let mut cbt_url: Option<String> = None;
+    let mut fb2_url: Option<String> = None;
     let mut pdf_url: Option<String> = None;
     let mut txt_url: Option<String> = None;
     let mut nav_url: Option<String> = None;
@@ -1080,6 +1088,9 @@ pub fn parse_opds_browse_page(
                     cover_url = None;
                     epub_url = None;
                     cbz_url = None;
+                    cbr_url = None;
+                    cbt_url = None;
+                    fb2_url = None;
                     pdf_url = None;
                     txt_url = None;
                     nav_url = None;
@@ -1093,6 +1104,9 @@ pub fn parse_opds_browse_page(
                             &mut cover_url,
                             &mut epub_url,
                             &mut cbz_url,
+                            &mut cbr_url,
+                            &mut cbt_url,
+                            &mut fb2_url,
                             &mut pdf_url,
                             &mut txt_url,
                             &mut nav_url,
@@ -1118,6 +1132,9 @@ pub fn parse_opds_browse_page(
                         &mut cover_url,
                         &mut epub_url,
                         &mut cbz_url,
+                        &mut cbr_url,
+                        &mut cbt_url,
+                        &mut fb2_url,
                         &mut pdf_url,
                         &mut txt_url,
                         &mut nav_url,
@@ -1160,7 +1177,10 @@ pub fn parse_opds_browse_page(
                     let chosen = cbz_url
                         .take()
                         .map(|u| (u, BookFormat::Cbz))
+                        .or_else(|| cbt_url.take().map(|u| (u, BookFormat::Cbt)))
+                        .or_else(|| cbr_url.take().map(|u| (u, BookFormat::Cbr)))
                         .or_else(|| epub_url.take().map(|u| (u, BookFormat::Epub)))
+                        .or_else(|| fb2_url.take().map(|u| (u, BookFormat::Fb2)))
                         .or_else(|| pdf_url.take().map(|u| (u, BookFormat::Pdf)))
                         .or_else(|| txt_url.take().map(|u| (u, BookFormat::Txt)));
                     if let Some((download_url, format)) = chosen {
@@ -1233,6 +1253,9 @@ fn inspect_opds_link(
     cover_url: &mut Option<String>,
     epub_url: &mut Option<String>,
     cbz_url: &mut Option<String>,
+    cbr_url: &mut Option<String>,
+    cbt_url: &mut Option<String>,
+    fb2_url: &mut Option<String>,
     pdf_url: &mut Option<String>,
     txt_url: &mut Option<String>,
     nav_url: &mut Option<String>,
@@ -1260,12 +1283,32 @@ fn inspect_opds_link(
         || rel.is_empty();
     let lower_href = href.to_ascii_lowercase();
     if is_acq
-        && (media_type.contains("comicbook")
+        && (media_type.contains("comicbook+zip")
             || media_type.contains("x-cbz")
             || lower_href.ends_with(".cbz"))
     {
         if cbz_url.is_none() {
             *cbz_url = Some(href);
+        }
+    } else if is_acq
+        && (media_type.contains("x-cbt") || media_type.contains("comicbook+tar") || lower_href.ends_with(".cbt"))
+    {
+        if cbt_url.is_none() {
+            *cbt_url = Some(href);
+        }
+    } else if is_acq
+        && (media_type.contains("x-cbr") || media_type.contains("comicbook-rar") || lower_href.ends_with(".cbr"))
+    {
+        if cbr_url.is_none() {
+            *cbr_url = Some(href);
+        }
+    } else if is_acq
+        && (media_type.contains("fictionbook")
+            || lower_href.ends_with(".fb2")
+            || lower_href.ends_with(".fb2.zip"))
+    {
+        if fb2_url.is_none() {
+            *fb2_url = Some(href);
         }
     } else if is_acq && (media_type.contains("epub+zip") || lower_href.ends_with(".epub")) {
         if epub_url.is_none() || href.contains(".epub.images") || href.contains(".epub3.images") {

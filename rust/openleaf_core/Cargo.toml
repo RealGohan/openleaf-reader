@@ -20,3 +20,5 @@ urlencoding = "2"
 uuid = { version = "1", features = ["v4"] }
 ureq = { version = "2.12", features = ["json"] }
 scraper = "0.22"
+tar = "0.4"
+base64 = "0.22"

@@ -715,7 +715,7 @@ fn extract_direct_links_from_doc(
         let title = if raw_title.is_empty()
             || matches!(
                 raw_title.to_ascii_lowercase().as_str(),
-                "epub" | "pdf" | "txt" | "cbz" | "download"
+                "epub" | "pdf" | "txt" | "cbz" | "fb2" | "cbr" | "cbt" | "download"
             )
         {
             extract_clean_html_title(doc).unwrap_or_else(|| {
@@ -887,9 +887,12 @@ fn extract_book_from_detail_html(
     }
     direct.sort_by_key(|b| match b.format {
         BookFormat::Epub => 0,
-        BookFormat::Cbz => 1,
-        BookFormat::Pdf => 2,
-        BookFormat::Txt => 3,
+        BookFormat::Fb2 => 1,
+        BookFormat::Cbz => 2,
+        BookFormat::Cbt => 3,
+        BookFormat::Cbr => 4,
+        BookFormat::Pdf => 5,
+        BookFormat::Txt => 6,
     });
     let mut chosen = direct.remove(0);
     if let Some(h1_title) = extract_detail_page_title(&doc) {
@@ -909,6 +912,25 @@ fn infer_format_from_element(el: &ElementRef<'_>, path_part: &str) -> Option<Boo
     let text = el.text().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
     let lower_path = path_part.to_ascii_lowercase();
 
+    if attrs_type.contains("x-cbr")
+        || attrs_type.contains("comicbook-rar")
+        || ((has_download || lower_path.contains("/download") || lower_path.contains("/get/"))
+            && (text.contains("cbr") || lower_path.ends_with("/cbr")))
+    {
+        return Some(BookFormat::Cbr);
+    }
+    if attrs_type.contains("x-cbt")
+        || ((has_download || lower_path.contains("/download") || lower_path.contains("/get/"))
+            && (text.contains("cbt") || lower_path.ends_with("/cbt")))
+    {
+        return Some(BookFormat::Cbt);
+    }
+    if attrs_type.contains("fictionbook")
+        || ((has_download || lower_path.contains("/download") || lower_path.contains("/get/"))
+            && (text.contains("fb2") || lower_path.ends_with("/fb2")))
+    {
+        return Some(BookFormat::Fb2);
+    }
     if attrs_type.contains("comicbook")
         || attrs_type.contains("x-cbz")
         || attrs_type.contains("application/vnd.comicbook+zip")

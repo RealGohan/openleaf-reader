@@ -1,4 +1,6 @@
-use crate::models::{BlockKind, ChapterContent, ChapterSummary, OpenLeafError, ReaderBlock};
+use crate::models::{
+    BlockKind, BookSearchHit, ChapterContent, ChapterSummary, OpenLeafError, ReaderBlock,
+};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::HashMap;
@@ -125,6 +127,50 @@ pub fn read_epub_chapter(path: &Path, chapter_index: u32) -> Result<ChapterConte
         title: chapter_title,
         blocks,
     })
+}
+
+/// Searches all spine chapters in an EPUB file for case-insensitive text matches.
+pub fn search_epub_book(path: &Path, query: &str) -> Result<Vec<BookSearchHit>, OpenLeafError> {
+    let needle = query.trim().to_ascii_lowercase();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    let meta = parse_epub_metadata(path)?;
+    let file = File::open(path)?;
+    let mut archive = ZipArchive::new(file).map_err(|e| OpenLeafError::Parse {
+        detail: format!("Invalid EPUB zip archive: {e}"),
+    })?;
+
+    let mut hits = Vec::new();
+    for (idx, chapter_path) in meta.spine_paths.iter().enumerate() {
+        let Ok(html) = read_zip_text(&mut archive, chapter_path) else {
+            continue;
+        };
+        let blocks = html_to_blocks_with_base(&html, &parent_zip_dir(chapter_path));
+        let ch_title = meta
+            .chapters
+            .get(idx)
+            .map(|c| c.title.clone())
+            .unwrap_or_else(|| format!("Chapter {}", idx + 1));
+        let total_blocks = blocks.len().max(1);
+        for (b_idx, block) in blocks.iter().enumerate() {
+            if block.kind == BlockKind::Image || block.kind == BlockKind::Separator {
+                continue;
+            }
+            if let Some(byte_pos) = block.text.to_ascii_lowercase().find(&needle) {
+                hits.push(BookSearchHit {
+                    chapter_index: idx as u32,
+                    chapter_title: ch_title.clone(),
+                    snippet: crate::fb2::extract_context_snippet(&block.text, byte_pos, needle.len()),
+                    scroll_offset: (b_idx as f64) / (total_blocks as f64),
+                });
+                if hits.len() >= 60 {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
+    Ok(hits)
 }
 
 struct OpfParsed {

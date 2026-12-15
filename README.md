@@ -17,17 +17,23 @@ An open-source, Kindle-style Android e-reader, manga & comic reader powered by a
 * **Dynamic Color Themes:** Uses Android 12+ (`API 31+`) `dynamicLightColorScheme` / `dynamicDarkColorScheme` wallpaper-driven palettes alongside system dark/light theme support.
 
 ### Book-Like Page-by-Page Reading
-* **Screen-Fitted EPUB & TXT Pagination:** Measures exact viewport dimensions (`BoxWithConstraints` + `TextMeasurer`) and splits long paragraphs at exact `getLineEnd` boundaries—no vertical scrolling or skipped chapters.
-* **Illustrated EPUB Rendering:** Extracts and renders embedded `<img src>` and `<svg><image>` illustrations and comic panels inside EPUB chapters alongside auto-cached local cover artwork.
-* **Physical Page Turning:** `HorizontalPager` with subtle sheet-turn depth/fade transforms, left 30% / center 40% / right 30% Kindle tap zones, automatic forward/backward chapter-boundary transitions, running header, `Page X of Y` footer, and bottom page scrubber.
-* **Reader Customization:** Font size slider, line spacing multiplier, four themes (**Light**, **Sepia**, **Dark**, **AMOLED**), resilient EPUB parser, chapter Table of Contents, and bookmarks.
-* **Native PDF Viewer:** Hardware-accelerated `PdfRenderer` inside a mutex-guarded `HorizontalPager` supporting pinch-to-zoom, edge-tap page turning, and page scrubbing.
+* **Screen-Fitted EPUB, FB2 & TXT Pagination:** Measures exact viewport dimensions (`BoxWithConstraints` + `TextMeasurer`) and splits long paragraphs at exact `getLineEnd` boundaries—with **2-page landscape spread** support on wide screens/tablets.
+* **Illustrated EPUB & FB2 Rendering:** Extracts and renders embedded `<img src>`, `<svg><image>`, and `<binary>` FB2 illustrations/comic panels alongside auto-cached local cover artwork.
+* **Highlights, Margin Notes & Offline-Cached Dictionary:** Long-press any paragraph to highlight passages in four colors (**Yellow**, **Mint**, **Pink**, **Blue**), save margin notes, export your entire book's notebook to **Markdown**, or tap any word for phonetic & definition lookup (`dictionaryapi.dev` + persistent offline cache).
+* **Text-to-Speech (TTS) Audiobook Mode:** Built-in read-aloud bar using Android `TextToSpeech` with `0.8x–2.0x` playback speed, live paragraph highlighting, automatic page/chapter turns, and a **Sleep Timer** (`15m`, `30m`, `End of Chapter`).
+* **In-Book Full-Text Search:** Search across all chapters of EPUB, FB2, and TXT books with clickable context snippets.
+* **Display & Hardware Controls:** Four themes (**Light**, **Sepia**, **Dark**, **AMOLED**), four fonts (**Serif**, **Sans**, **Mono**, **Lexend**), adjustable margin widths (`14–36dp`), brightness slider, and **volume-key page turning**.
+* **Enhanced PDF Viewer:** Hardware-accelerated `PdfRenderer` inside `HorizontalPager` with **Day / Night (Invert) / Sepia** color filters, **scanner margin auto-crop**, pinch-to-zoom, brightness slider, and volume-key page turning.
 
-### Manga & Comic Reading (`CBZ` & Webtoon)
-* **Native `.cbz` Archive Engine:** Natural numeric filename sorting (`natural_cmp`), page-by-page extraction (`read_cbz_page`), local thumbnail extraction, and ZIP magic-byte verification.
-* **Three Reading Modes (`ComicDirection`):** Switch anytime between **Comic (LTR)** horizontal paging, **Manga (RTL)** right-to-left reversed paging & tap zones, and **Webtoon** continuous vertical strip mode.
-* **Gesture Zoom & Smart Caching:** Two-finger pinch zoom and double-tap `1x`/`2.2x` toggle with bounded panning when zoomed, backed by a 10-page downsampled `LruCache` and neighbor-page prefetching.
+### Manga & Comic Reading (`CBZ`, `CBR`, `CBT` & Webtoon)
+* **Archive Support (`.cbz`, `.cbr`, `.cbt`):** Natural numeric sorting (`natural_cmp`) for ZIP (`.cbz`), TAR (`.cbt`), and pure-Java RAR (`.cbr` via `junrar`), local cover caching, and ZIP/RAR format verification.
+* **Three Reading Modes (`ComicDirection`) + Spreads:** Switch anytime between **Comic (LTR)**, **Manga (RTL)** (reversed paging & tap zones), **Webtoon** vertical strip with **auto-scroll speed controls**, and **2-page landscape spreads**.
+* **Auto-Crop Borders & Gesture Zoom:** Scanner margin auto-crop (`trimScannerBorders`), pinch/double-tap zoom with bounded pan, brightness slider, volume-key navigation, next-volume series prompt, and a 14-page `LruCache` with neighbor prefetching.
 * **1-Tap Web Comic Chapter Packer:** In the in-app Web browser, tap the comic pack action on any multi-image manga/webtoon page to download large panel images (with browser cookies & `Referer`) and bundle them into an offline `.cbz` item in your library.
+
+### Smart Library, Shelves & Series Grouping
+* **Search, Filter Chips & Custom Shelves:** Filter your library instantly by title/author/series search, format/status (`Books`, `Manga & Comics`, `PDFs`, `Unread`, `Finished`), or custom user-created shelves.
+* **Series & Volume Grouping:** Automatically groups multi-volume books and manga chapters into expandable Series cards with aggregate progress and **"Continue to Next Volume"** prompts at the end of a volume.
 
 ### Open-Library Search, Browsing & 1-Tap Read
 * **Parallel Catalog Search (`openleaf_core`):** Queries **Project Gutenberg** (direct OPDS), **Fireside Folio**, **Open Library** (public domain), **Internet Archive** (unrestricted EPUB, PDF & `"Comic Book ZIP"`), **OpenAlex Open Books PDF**, **Standard Ebooks**, and optional **arXiv Papers**.
@@ -42,8 +48,8 @@ An open-source, Kindle-style Android e-reader, manga & comic reader powered by a
 * **Shareable Rules:** Live **Test** diagnostics, **Export JSON**, and **Import JSON** support.
 
 ### Built-in Web Browser & "Open with OpenLeaf"
-* **In-App Web Tab:** Save favorite book & comic websites (`Digital Comic Museum`, `Comic Book Plus`, `Internet Archive Comics`, `OpenStax`, `Global Grey Ebooks`, `OAPEN Library`, `Standard Ebooks`, `Project Gutenberg`, `Open Library`, `Internet Archive`, `DOAB`, `arXiv`, or any custom URL). Tapping an `.epub`, `.cbz`, `.pdf`, or `.txt` download link intercepts it cleanly using browser cookies and imports it directly into your library, or use the toolbar packer on webcomic chapters.
-* **External File Support:** Registered for Android `ACTION_VIEW` intents so `.epub`, `.cbz`, `.pdf`, and `.txt` files opened from external browsers or file managers open in OpenLeaf, alongside local file import from **Library**.
+* **In-App Web Tab:** Save favorite book & comic websites (`Digital Comic Museum`, `Comic Book Plus`, `Internet Archive Comics`, `OpenStax`, `Global Grey Ebooks`, `OAPEN Library`, `Standard Ebooks`, `Project Gutenberg`, `Open Library`, `Internet Archive`, `DOAB`, `arXiv`, or any custom URL). Tapping an `.epub`, `.fb2`, `.cbz`, `.cbr`, `.cbt`, `.pdf`, or `.txt` download link intercepts it cleanly using browser cookies and imports it directly into your library, or use the toolbar packer on webcomic chapters.
+* **External File Support:** Registered for Android `ACTION_VIEW` intents so `.epub`, `.fb2`, `.cbz`, `.cbr`, `.cbt`, `.pdf`, and `.txt` files opened from external browsers or file managers open in OpenLeaf, alongside local file import from **Library**.
 
 ### Reading Progress & Streaks
 * **Local Rust Persistence (`library_state.json`):** Saves chapter/page position, overall percentage progress, reading time per book, current & longest daily streaks, total unique reading days, configurable daily reading goal minutes, and 30-day activity history.
@@ -52,9 +58,9 @@ An open-source, Kindle-style Android e-reader, manga & comic reader powered by a
 
 ## Architecture
 
-* [`rust/openleaf_core/`](rust/openleaf_core/) — Core Rust engine: parallel catalog search & ranking, OPDS/Atom XML parser, `scraper` HTML/CSS crawler, EPUB/TXT/CBZ parsers & image packer, atomic JSON store, and UniFFI scaffolding.
+* [`rust/openleaf_core/`](rust/openleaf_core/) — Core Rust engine: parallel catalog search & ranking, OPDS/Atom XML parser, `scraper` HTML/CSS crawler, EPUB/FB2/TXT/CBZ/CBT parsers & image packer, full-text search, cached dictionary lookup, highlights/shelves persistence, and UniFFI scaffolding.
 * [`rust/uniffi-bindgen/`](rust/uniffi-bindgen/) — Workspace CLI helper that regenerates Kotlin UniFFI bindings (`openleaf_core.kt`).
-* [`android/`](android/) — Kotlin + Jetpack Compose Android app (`minSdk 26`, `targetSdk 34`), including Material You theming, `HorizontalPager` book/PDF readers, `ComicReaderScreen` (Comic LTR / Manga RTL / Webtoon), and `WebSiteDomSearcher` JS DOM crawler.
+* [`android/`](android/) — Kotlin + Jetpack Compose Android app (`minSdk 26`, `targetSdk 34`), including Material You theming, `HorizontalPager` book/PDF readers, `ComicReaderScreen`, `CbrArchiveHelper` (`.cbr`), TTS audiobook controls, and `WebSiteDomSearcher` JS DOM crawler.
 
 ---
 

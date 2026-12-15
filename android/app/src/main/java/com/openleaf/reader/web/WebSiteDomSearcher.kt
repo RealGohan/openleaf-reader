@@ -328,7 +328,10 @@ object WebSiteDomSearcher {
                 var clean = href.split('#')[0].split('?')[0].toLowerCase();
                 var lowText = (text || '').toLowerCase();
                 var t = (typeAttr || '').toLowerCase();
-                if (clean.endsWith('.cbz') || t.includes('comicbook') || t.includes('x-cbz') || ((hasDl || clean.includes('download')) && lowText.includes('cbz'))) return 'CBZ';
+                if (clean.endsWith('.cbz') || t.includes('comicbook+zip') || t.includes('x-cbz') || ((hasDl || clean.includes('download')) && lowText.includes('cbz'))) return 'CBZ';
+                if (clean.endsWith('.cbr') || t.includes('comicbook-rar') || t.includes('x-cbr') || ((hasDl || clean.includes('download')) && lowText.includes('cbr'))) return 'CBR';
+                if (clean.endsWith('.cbt') || t.includes('x-cbt') || ((hasDl || clean.includes('download')) && lowText.includes('cbt'))) return 'CBT';
+                if (clean.endsWith('.fb2') || clean.endsWith('.fb2.zip') || t.includes('fictionbook') || ((hasDl || clean.includes('download')) && lowText.includes('fb2'))) return 'FB2';
                 if (clean.endsWith('.epub') || t.includes('epub+zip') || ((hasDl || clean.includes('download')) && lowText.includes('epub'))) return 'EPUB';
                 if (clean.endsWith('.pdf') || t.includes('application/pdf') || /\/pdf\/[^\/]+$/.test(clean) || ((hasDl || clean.includes('download')) && lowText.includes('pdf'))) return 'PDF';
                 if (clean.endsWith('.txt')) return 'TXT';
@@ -362,7 +365,7 @@ object WebSiteDomSearcher {
                 seenDirect.add(abs);
                 directBooks.push({
                   url: abs,
-                  title: (text && text.length > 2 && !/^(epub|pdf|txt|cbz|download)$/i.test(text)) ? text : (document.title || 'Book'),
+                  title: (text && text.length > 2 && !/^(epub|pdf|txt|cbz|cbr|cbt|fb2|download)$/i.test(text)) ? text : (document.title || 'Book'),
                   format: fmt,
                   coverUrl: findCover(a)
                 });
@@ -457,7 +460,10 @@ object WebSiteDomSearcher {
                 var typ = (a.getAttribute('type') || '').toLowerCase();
                 var hasDl = a.hasAttribute('download') || text.includes('download');
                 var fmt = null;
-                if (clean.endsWith('.cbz') || typ.includes('comicbook') || typ.includes('x-cbz') || (hasDl && text.includes('cbz'))) fmt = 'CBZ';
+                if (clean.endsWith('.cbz') || typ.includes('comicbook+zip') || typ.includes('x-cbz') || (hasDl && text.includes('cbz'))) fmt = 'CBZ';
+                else if (clean.endsWith('.cbr') || typ.includes('x-cbr') || typ.includes('comicbook-rar') || (hasDl && text.includes('cbr'))) fmt = 'CBR';
+                else if (clean.endsWith('.cbt') || typ.includes('x-cbt') || (hasDl && text.includes('cbt'))) fmt = 'CBT';
+                else if (clean.endsWith('.fb2') || clean.endsWith('.fb2.zip') || typ.includes('fictionbook') || (hasDl && text.includes('fb2'))) fmt = 'FB2';
                 else if (clean.endsWith('.epub') || typ.includes('epub+zip') || (hasDl && text.includes('epub'))) fmt = 'EPUB';
                 else if (clean.endsWith('.pdf') || typ.includes('application/pdf') || (hasDl && text.includes('pdf'))) fmt = 'PDF';
                 else if (clean.endsWith('.txt')) fmt = 'TXT';
@@ -466,7 +472,7 @@ object WebSiteDomSearcher {
                 out.push({ url: abs, title: pageTitle, format: fmt, coverUrl: cover });
               }
               out.sort(function(a, b) {
-                var rank = { CBZ: 0, EPUB: 1, PDF: 2, TXT: 3 };
+                var rank = { CBZ: 0, CBT: 1, CBR: 2, EPUB: 3, FB2: 4, PDF: 5, TXT: 6 };
                 return (rank[a.format] || 9) - (rank[b.format] || 9);
               });
               return JSON.stringify({ books: out });
@@ -487,6 +493,9 @@ object WebSiteDomSearcher {
             val title = item.optString("title", "Book").ifBlank { "Book" }
             val fmt = when (item.optString("format").uppercase(Locale.ROOT)) {
                 "CBZ" -> BookFormat.CBZ
+                "CBR" -> BookFormat.CBR
+                "CBT" -> BookFormat.CBT
+                "FB2" -> BookFormat.FB2
                 "PDF" -> BookFormat.PDF
                 "TXT" -> BookFormat.TXT
                 else -> BookFormat.EPUB

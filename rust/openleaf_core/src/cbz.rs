@@ -1,8 +1,9 @@
-use crate::models::OpenLeafError;
+use crate::models::{BookFormat, OpenLeafError};
 use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
+use tar::Archive as TarArchive;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -84,6 +85,109 @@ fn trim_leading_zeros(digits: &[u8]) -> &[u8] {
         Some(pos) => &digits[pos..],
         None => b"0",
     }
+}
+
+/// Lists naturally ordered image entry names inside a `.cbz` (ZIP) or `.cbt` (TAR) archive.
+pub fn list_comic_pages(path: &Path, format: BookFormat) -> Result<Vec<String>, OpenLeafError> {
+    match format {
+        BookFormat::Cbt => list_cbt_pages(path),
+        _ => list_cbz_pages(path),
+    }
+}
+
+/// Reads raw image bytes for `page_index` (0-based) from a `.cbz` or `.cbt` archive.
+pub fn read_comic_page_bytes(
+    path: &Path,
+    format: BookFormat,
+    page_index: u32,
+) -> Result<Vec<u8>, OpenLeafError> {
+    match format {
+        BookFormat::Cbt => read_cbt_page_bytes(path, page_index),
+        _ => read_cbz_page_bytes(path, page_index),
+    }
+}
+
+/// Extracts the first page of a `.cbz` or `.cbt` comic archive to `dest_cover_path`.
+pub fn extract_comic_cover(
+    path: &Path,
+    format: BookFormat,
+    dest_cover_path: &Path,
+) -> Result<bool, OpenLeafError> {
+    let bytes = match read_comic_page_bytes(path, format, 0) {
+        Ok(b) if !b.is_empty() => b,
+        _ => return Ok(false),
+    };
+    if let Some(parent) = dest_cover_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(dest_cover_path, bytes)?;
+    Ok(true)
+}
+
+/// Lists naturally ordered image entry names inside a `.cbt` TAR comic archive.
+pub fn list_cbt_pages(cbt_path: &Path) -> Result<Vec<String>, OpenLeafError> {
+    let file = File::open(cbt_path)?;
+    let mut archive = TarArchive::new(BufReader::new(file));
+    let entries = archive
+        .entries()
+        .map_err(|e| OpenLeafError::Parse { detail: format!("Invalid CBT archive: {e}") })?;
+
+    let mut pages = Vec::new();
+    for entry_res in entries {
+        let entry = entry_res
+            .map_err(|e| OpenLeafError::Parse { detail: format!("CBT entry error: {e}") })?;
+        if entry.header().entry_type().is_dir() {
+            continue;
+        }
+        if let Ok(path) = entry.path() {
+            let name = path.to_string_lossy().into_owned();
+            if is_supported_image_entry(&name) {
+                pages.push(name);
+            }
+        }
+    }
+
+    pages.sort_by(|a, b| natural_cmp(a, b));
+    if pages.is_empty() {
+        return Err(OpenLeafError::Parse {
+            detail: "CBT archive contains no supported images (.jpg, .png, .webp, .gif)".into(),
+        });
+    }
+    Ok(pages)
+}
+
+/// Reads raw image bytes for `page_index` (0-based) from a `.cbt` TAR archive.
+pub fn read_cbt_page_bytes(cbt_path: &Path, page_index: u32) -> Result<Vec<u8>, OpenLeafError> {
+    let pages = list_cbt_pages(cbt_path)?;
+    let target = pages
+        .get(page_index as usize)
+        .ok_or_else(|| OpenLeafError::NotFound {
+            detail: format!("Comic page {} out of bounds (total {})", page_index, pages.len()),
+        })?;
+
+    let file = File::open(cbt_path)?;
+    let mut archive = TarArchive::new(BufReader::new(file));
+    let entries = archive
+        .entries()
+        .map_err(|e| OpenLeafError::Parse { detail: format!("Invalid CBT archive: {e}") })?;
+
+    for entry_res in entries {
+        let mut entry = entry_res
+            .map_err(|e| OpenLeafError::Parse { detail: format!("CBT entry error: {e}") })?;
+        let name = entry
+            .path()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if name == *target {
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf)?;
+            return Ok(buf);
+        }
+    }
+
+    Err(OpenLeafError::NotFound {
+        detail: format!("CBT page missing: {target}"),
+    })
 }
 
 /// Lists naturally ordered image entry names inside a `.cbz` archive.
@@ -276,6 +380,30 @@ mod tests {
         assert_eq!(read_cbz_page_bytes(&cbz, 0).unwrap(), b"\x89PNG\r\n\x1a\nfake1");
         assert_eq!(read_cbz_page_bytes(&cbz, 1).unwrap(), b"\xff\xd8\xfffake2");
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_cbt_tar_pages_in_natural_order() {
+        let dir = std::env::temp_dir().join(format!("openleaf_cbt_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let cbt_path = dir.join("manga.cbt");
+        {
+            let file = File::create(&cbt_path).unwrap();
+            let mut builder = tar::Builder::new(file);
+            for (name, data) in [("page10.png", b"ten" as &[u8]), ("page2.jpg", b"two" as &[u8])] {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(data.len() as u64);
+                header.set_mode(0o644);
+                header.set_cksum();
+                builder.append_data(&mut header, name, data).unwrap();
+            }
+            builder.finish().unwrap();
+        }
+        let pages = list_comic_pages(&cbt_path, BookFormat::Cbt).unwrap();
+        assert_eq!(pages, vec!["page2.jpg", "page10.png"]);
+        assert_eq!(read_comic_page_bytes(&cbt_path, BookFormat::Cbt, 0).unwrap(), b"two");
+        assert_eq!(read_comic_page_bytes(&cbt_path, BookFormat::Cbt, 1).unwrap(), b"ten");
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -784,6 +784,34 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -801,6 +829,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
     fun uniffi_openleaf_core_checksum_method_openleafengine_add_bookmark(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_add_highlight(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_auto_create_extension(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_browse_builtin_source(
@@ -809,11 +839,19 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_browse_extension(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_browse_featured(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_create_shelf(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_delete_shelf(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_download_and_add_book(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_export_extension_json(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_export_highlights_markdown(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_get_chapters(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_get_covers_dir(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_get_preferences(
 ): Short
@@ -829,9 +867,15 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_list_bookmarks(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_list_extensions(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_list_highlights(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_list_library(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_list_shelves(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_list_web_sites(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_lookup_dictionary_word(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_pack_comic_cbz(
 ): Short
@@ -849,13 +893,21 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_remove_bookmark(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_remove_extension(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_remove_highlight(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_remove_web_site(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_save_extension(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_save_web_site(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_search_inside_book(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_search_online(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_set_book_series(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_set_book_shelves(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_set_comic_direction(
 ): Short
@@ -864,6 +916,10 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_set_extension_enabled(
 fun uniffi_openleaf_core_checksum_method_openleafengine_set_preferences(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_test_extension(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_update_book_meta(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_update_highlight(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_update_progress(
 ): Short
@@ -926,6 +982,8 @@ fun uniffi_openleaf_core_fn_constructor_openleafengine_new(`dataDir`: RustBuffer
 ): Pointer
 fun uniffi_openleaf_core_fn_method_openleafengine_add_bookmark(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`chapterIndex`: Int,`scrollOffset`: Double,`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_add_highlight(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`chapterIndex`: Int,`scrollOffset`: Double,`excerpt`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_auto_create_extension(`ptr`: Pointer,`url`: RustBuffer.ByValue,`nameHint`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_browse_builtin_source(`ptr`: Pointer,`source`: RustBuffer.ByValue,`pageUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -934,11 +992,19 @@ fun uniffi_openleaf_core_fn_method_openleafengine_browse_extension(`ptr`: Pointe
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_browse_featured(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_create_shelf(`ptr`: Pointer,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_delete_shelf(`ptr`: Pointer,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_download_and_add_book(`ptr`: Pointer,`book`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_export_extension_json(`ptr`: Pointer,`extensionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_export_highlights_markdown(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_get_chapters(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_get_covers_dir(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_get_preferences(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -954,9 +1020,15 @@ fun uniffi_openleaf_core_fn_method_openleafengine_list_bookmarks(`ptr`: Pointer,
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_list_extensions(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_list_highlights(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_list_library(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_list_shelves(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_list_web_sites(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_lookup_dictionary_word(`ptr`: Pointer,`word`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_pack_comic_cbz(`ptr`: Pointer,`title`: RustBuffer.ByValue,`sourceLabel`: RustBuffer.ByValue,`imagePaths`: RustBuffer.ByValue,`coverUrl`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -974,13 +1046,21 @@ fun uniffi_openleaf_core_fn_method_openleafengine_remove_bookmark(`ptr`: Pointer
 ): Unit
 fun uniffi_openleaf_core_fn_method_openleafengine_remove_extension(`ptr`: Pointer,`extensionId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_openleaf_core_fn_method_openleafengine_remove_highlight(`ptr`: Pointer,`highlightId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_openleaf_core_fn_method_openleafengine_remove_web_site(`ptr`: Pointer,`siteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_openleaf_core_fn_method_openleafengine_save_extension(`ptr`: Pointer,`ext`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_save_web_site(`ptr`: Pointer,`site`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_search_inside_book(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_search_online(`ptr`: Pointer,`query`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_set_book_series(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`seriesName`: RustBuffer.ByValue,`volumeNumber`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_set_book_shelves(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`shelves`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_set_comic_direction(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -989,6 +1069,10 @@ fun uniffi_openleaf_core_fn_method_openleafengine_set_extension_enabled(`ptr`: P
 fun uniffi_openleaf_core_fn_method_openleafengine_set_preferences(`ptr`: Pointer,`prefs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_test_extension(`ptr`: Pointer,`ext`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_update_book_meta(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`totalChapters`: Int,`coverUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_update_highlight(`ptr`: Pointer,`highlightId`: RustBuffer.ByValue,`note`: RustBuffer.ByValue,`color`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_update_progress(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`currentChapter`: Int,`scrollOffset`: Double,`totalChaptersOverride`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1121,6 +1205,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_add_bookmark() != 26158.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_add_highlight() != 9731.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_auto_create_extension() != 3382.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1133,13 +1220,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_browse_featured() != 786.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_create_shelf() != 8963.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_delete_shelf() != 41196.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_download_and_add_book() != 11254.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_export_extension_json() != 12339.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_chapters() != 12059.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_export_highlights_markdown() != 26667.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_chapters() != 241.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_covers_dir() != 27838.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_preferences() != 15693.toShort()) {
@@ -1151,7 +1250,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_extensions_json() != 15263.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_local_book() != 9306.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_local_book() != 14454.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_install_extensions_from_url() != 26706.toShort()) {
@@ -1163,22 +1262,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_extensions() != 280.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_highlights() != 58730.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_library() != 13762.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_shelves() != 10381.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_web_sites() != 26709.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_lookup_dictionary_word() != 52358.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_pack_comic_cbz() != 45496.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_cbz_page() != 60535.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_cbz_page() != 7693.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_chapter() != 51079.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_chapter() != 62926.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_epub_image() != 35682.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_epub_image() != 58054.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_record_reading_session() != 44711.toShort()) {
@@ -1193,6 +1301,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_remove_extension() != 12036.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_remove_highlight() != 35084.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_remove_web_site() != 16272.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1202,7 +1313,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_save_web_site() != 48442.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_search_inside_book() != 44181.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_search_online() != 39286.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_set_book_series() != 38802.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_set_book_shelves() != 56845.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_set_comic_direction() != 51173.toShort()) {
@@ -1215,6 +1335,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_test_extension() != 18967.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_update_book_meta() != 39140.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_update_highlight() != 33638.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_update_progress() != 4458.toShort()) {
@@ -1691,6 +1817,11 @@ public interface OpenLeafEngineInterface {
     fun `addBookmark`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt, `scrollOffset`: kotlin.Double, `label`: kotlin.String): Bookmark
     
     /**
+     * Saves a color highlight and optional margin note.
+     */
+    fun `addHighlight`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt, `scrollOffset`: kotlin.Double, `excerpt`: kotlin.String, `note`: kotlin.String, `color`: HighlightColor): Highlight
+    
+    /**
      * Inspects any pasted website, OPDS feed, or JSON manifest link and adds working extension(s).
      */
     fun `autoCreateExtension`(`url`: kotlin.String, `nameHint`: kotlin.String?): List<LibraryExtension>
@@ -1711,6 +1842,16 @@ public interface OpenLeafEngineInterface {
     fun `browseFeatured`(): List<CatalogBook>
     
     /**
+     * Creates a new custom shelf/collection.
+     */
+    fun `createShelf`(`name`: kotlin.String): List<kotlin.String>
+    
+    /**
+     * Deletes a custom shelf/collection.
+     */
+    fun `deleteShelf`(`name`: kotlin.String): List<kotlin.String>
+    
+    /**
      * Downloads a book from an online catalog or extension into local storage and adds it to the library.
      */
     fun `downloadAndAddBook`(`book`: CatalogBook): LibraryBook
@@ -1721,9 +1862,19 @@ public interface OpenLeafEngineInterface {
     fun `exportExtensionJson`(`extensionId`: kotlin.String): kotlin.String
     
     /**
-     * Lists chapters (TOC) for an EPUB/TXT book or page entries for a PDF/CBZ book.
+     * Exports all highlights and margin notes for a book as Markdown.
+     */
+    fun `exportHighlightsMarkdown`(`bookId`: kotlin.String): kotlin.String
+    
+    /**
+     * Lists chapters (TOC) for an EPUB/FB2/TXT book or page entries for a PDF/comic book.
      */
     fun `getChapters`(`bookId`: kotlin.String): List<ChapterSummary>
+    
+    /**
+     * Returns directory where extracted cover thumbnails are cached.
+     */
+    fun `getCoversDir`(): kotlin.String
     
     /**
      * Reads reader typography and daily goal preferences.
@@ -1741,7 +1892,7 @@ public interface OpenLeafEngineInterface {
     fun `importExtensionsJson`(`jsonText`: kotlin.String): List<LibraryExtension>
     
     /**
-     * Copies a user-selected local EPUB, CBZ, PDF, or TXT file into app storage and indexes it.
+     * Copies a user-selected local EPUB, FB2, CBZ, CBR, CBT, PDF, or TXT file into app storage and indexes it.
      */
     fun `importLocalBook`(`sourcePath`: kotlin.String, `displayName`: kotlin.String?): LibraryBook
     
@@ -1761,9 +1912,19 @@ public interface OpenLeafEngineInterface {
     fun `listExtensions`(): List<LibraryExtension>
     
     /**
+     * Lists highlights & margin notes saved for a book.
+     */
+    fun `listHighlights`(`bookId`: kotlin.String): List<Highlight>
+    
+    /**
      * Lists all books in the user's library sorted by recent reading activity.
      */
     fun `listLibrary`(): List<LibraryBook>
+    
+    /**
+     * Lists custom shelves/collections in the library.
+     */
+    fun `listShelves`(): List<kotlin.String>
     
     /**
      * Lists all saved website bookmarks for the in-app Web Browser.
@@ -1771,22 +1932,27 @@ public interface OpenLeafEngineInterface {
     fun `listWebSites`(): List<WebSite>
     
     /**
+     * Looks up a word definition with offline persistent caching.
+     */
+    fun `lookupDictionaryWord`(`word`: kotlin.String): DictionaryEntry
+    
+    /**
      * Packs ordered local image files (e.g. captured from a webcomic chapter) into a `.cbz` book.
      */
     fun `packComicCbz`(`title`: kotlin.String, `sourceLabel`: kotlin.String, `imagePaths`: List<kotlin.String>, `coverUrl`: kotlin.String?, `direction`: ComicDirection): LibraryBook
     
     /**
-     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` comic or manga archive.
+     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` or `.cbt` comic archive.
      */
     fun `readCbzPage`(`bookId`: kotlin.String, `pageIndex`: kotlin.UInt): kotlin.ByteArray
     
     /**
-     * Extracts semantic blocks for a single chapter of an EPUB or TXT book.
+     * Extracts semantic blocks for a single chapter of an EPUB, FB2, or TXT book.
      */
     fun `readChapter`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt): ChapterContent
     
     /**
-     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` archive.
+     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` or `.fb2` book.
      */
     fun `readEpubImage`(`bookId`: kotlin.String, `entryPath`: kotlin.String): kotlin.ByteArray
     
@@ -1811,6 +1977,11 @@ public interface OpenLeafEngineInterface {
     fun `removeExtension`(`extensionId`: kotlin.String)
     
     /**
+     * Deletes a highlight by ID.
+     */
+    fun `removeHighlight`(`highlightId`: kotlin.String)
+    
+    /**
      * Deletes a saved website bookmark by ID.
      */
     fun `removeWebSite`(`siteId`: kotlin.String)
@@ -1826,9 +1997,24 @@ public interface OpenLeafEngineInterface {
     fun `saveWebSite`(`site`: WebSite): WebSite
     
     /**
+     * Searches across all chapters of an EPUB, FB2, or TXT book for matching text snippets.
+     */
+    fun `searchInsideBook`(`bookId`: kotlin.String, `query`: kotlin.String): List<BookSearchHit>
+    
+    /**
      * Searches selected open-access online libraries and enabled extensions in parallel.
      */
     fun `searchOnline`(`query`: kotlin.String, `sources`: List<CatalogSource>): List<CatalogBook>
+    
+    /**
+     * Sets explicit series grouping metadata on a book or comic.
+     */
+    fun `setBookSeries`(`bookId`: kotlin.String, `seriesName`: kotlin.String?, `volumeNumber`: kotlin.UInt?): LibraryBook
+    
+    /**
+     * Assigns custom shelf tags to a library book.
+     */
+    fun `setBookShelves`(`bookId`: kotlin.String, `shelves`: List<kotlin.String>): LibraryBook
     
     /**
      * Updates comic/manga reading direction (`Ltr`, `Rtl`, or `Webtoon`) for a library item.
@@ -1849,6 +2035,16 @@ public interface OpenLeafEngineInterface {
      * Runs a live test query against an extension and returns sample matching titles.
      */
     fun `testExtension`(`ext`: LibraryExtension, `query`: kotlin.String): ExtensionTestResult
+    
+    /**
+     * Updates page count and cached cover path (used after Kotlin RAR `.cbr` inspection).
+     */
+    fun `updateBookMeta`(`bookId`: kotlin.String, `totalChapters`: kotlin.UInt, `coverUrl`: kotlin.String?): LibraryBook
+    
+    /**
+     * Updates note text or color on a highlight.
+     */
+    fun `updateHighlight`(`highlightId`: kotlin.String, `note`: kotlin.String, `color`: HighlightColor): Highlight
     
     /**
      * Updates saved chapter/page progress and completion status.
@@ -1972,6 +2168,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Saves a color highlight and optional margin note.
+     */
+    @Throws(OpenLeafException::class)override fun `addHighlight`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt, `scrollOffset`: kotlin.Double, `excerpt`: kotlin.String, `note`: kotlin.String, `color`: HighlightColor): Highlight {
+            return FfiConverterTypeHighlight.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_add_highlight(
+        it, FfiConverterString.lower(`bookId`),FfiConverterUInt.lower(`chapterIndex`),FfiConverterDouble.lower(`scrollOffset`),FfiConverterString.lower(`excerpt`),FfiConverterString.lower(`note`),FfiConverterTypeHighlightColor.lower(`color`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Inspects any pasted website, OPDS feed, or JSON manifest link and adds working extension(s).
      */
     @Throws(OpenLeafException::class)override fun `autoCreateExtension`(`url`: kotlin.String, `nameHint`: kotlin.String?): List<LibraryExtension> {
@@ -2036,6 +2248,38 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Creates a new custom shelf/collection.
+     */
+    @Throws(OpenLeafException::class)override fun `createShelf`(`name`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_create_shelf(
+        it, FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Deletes a custom shelf/collection.
+     */
+    @Throws(OpenLeafException::class)override fun `deleteShelf`(`name`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_delete_shelf(
+        it, FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Downloads a book from an online catalog or extension into local storage and adds it to the library.
      */
     @Throws(OpenLeafException::class)override fun `downloadAndAddBook`(`book`: CatalogBook): LibraryBook {
@@ -2068,7 +2312,23 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Lists chapters (TOC) for an EPUB/TXT book or page entries for a PDF/CBZ book.
+     * Exports all highlights and margin notes for a book as Markdown.
+     */
+    @Throws(OpenLeafException::class)override fun `exportHighlightsMarkdown`(`bookId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_export_highlights_markdown(
+        it, FfiConverterString.lower(`bookId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists chapters (TOC) for an EPUB/FB2/TXT book or page entries for a PDF/comic book.
      */
     @Throws(OpenLeafException::class)override fun `getChapters`(`bookId`: kotlin.String): List<ChapterSummary> {
             return FfiConverterSequenceTypeChapterSummary.lift(
@@ -2076,6 +2336,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
     uniffiRustCallWithError(OpenLeafException) { _status ->
     UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_get_chapters(
         it, FfiConverterString.lower(`bookId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Returns directory where extracted cover thumbnails are cached.
+     */
+    @Throws(OpenLeafException::class)override fun `getCoversDir`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_get_covers_dir(
+        it, _status)
 }
     }
     )
@@ -2132,7 +2408,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Copies a user-selected local EPUB, CBZ, PDF, or TXT file into app storage and indexes it.
+     * Copies a user-selected local EPUB, FB2, CBZ, CBR, CBT, PDF, or TXT file into app storage and indexes it.
      */
     @Throws(OpenLeafException::class)override fun `importLocalBook`(`sourcePath`: kotlin.String, `displayName`: kotlin.String?): LibraryBook {
             return FfiConverterTypeLibraryBook.lift(
@@ -2196,6 +2472,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Lists highlights & margin notes saved for a book.
+     */
+    @Throws(OpenLeafException::class)override fun `listHighlights`(`bookId`: kotlin.String): List<Highlight> {
+            return FfiConverterSequenceTypeHighlight.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_list_highlights(
+        it, FfiConverterString.lower(`bookId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Lists all books in the user's library sorted by recent reading activity.
      */
     @Throws(OpenLeafException::class)override fun `listLibrary`(): List<LibraryBook> {
@@ -2203,6 +2495,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
     callWithPointer {
     uniffiRustCallWithError(OpenLeafException) { _status ->
     UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_list_library(
+        it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Lists custom shelves/collections in the library.
+     */
+    @Throws(OpenLeafException::class)override fun `listShelves`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_list_shelves(
         it, _status)
 }
     }
@@ -2228,6 +2536,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Looks up a word definition with offline persistent caching.
+     */
+    @Throws(OpenLeafException::class)override fun `lookupDictionaryWord`(`word`: kotlin.String): DictionaryEntry {
+            return FfiConverterTypeDictionaryEntry.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_lookup_dictionary_word(
+        it, FfiConverterString.lower(`word`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Packs ordered local image files (e.g. captured from a webcomic chapter) into a `.cbz` book.
      */
     @Throws(OpenLeafException::class)override fun `packComicCbz`(`title`: kotlin.String, `sourceLabel`: kotlin.String, `imagePaths`: List<kotlin.String>, `coverUrl`: kotlin.String?, `direction`: ComicDirection): LibraryBook {
@@ -2244,7 +2568,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` comic or manga archive.
+     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` or `.cbt` comic archive.
      */
     @Throws(OpenLeafException::class)override fun `readCbzPage`(`bookId`: kotlin.String, `pageIndex`: kotlin.UInt): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -2260,7 +2584,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Extracts semantic blocks for a single chapter of an EPUB or TXT book.
+     * Extracts semantic blocks for a single chapter of an EPUB, FB2, or TXT book.
      */
     @Throws(OpenLeafException::class)override fun `readChapter`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt): ChapterContent {
             return FfiConverterTypeChapterContent.lift(
@@ -2276,7 +2600,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` archive.
+     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` or `.fb2` book.
      */
     @Throws(OpenLeafException::class)override fun `readEpubImage`(`bookId`: kotlin.String, `entryPath`: kotlin.String): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
@@ -2353,6 +2677,21 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Deletes a highlight by ID.
+     */
+    @Throws(OpenLeafException::class)override fun `removeHighlight`(`highlightId`: kotlin.String)
+        = 
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_remove_highlight(
+        it, FfiConverterString.lower(`highlightId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Deletes a saved website bookmark by ID.
      */
     @Throws(OpenLeafException::class)override fun `removeWebSite`(`siteId`: kotlin.String)
@@ -2400,6 +2739,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Searches across all chapters of an EPUB, FB2, or TXT book for matching text snippets.
+     */
+    @Throws(OpenLeafException::class)override fun `searchInsideBook`(`bookId`: kotlin.String, `query`: kotlin.String): List<BookSearchHit> {
+            return FfiConverterSequenceTypeBookSearchHit.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_search_inside_book(
+        it, FfiConverterString.lower(`bookId`),FfiConverterString.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Searches selected open-access online libraries and enabled extensions in parallel.
      */
     @Throws(OpenLeafException::class)override fun `searchOnline`(`query`: kotlin.String, `sources`: List<CatalogSource>): List<CatalogBook> {
@@ -2408,6 +2763,38 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
     uniffiRustCallWithError(OpenLeafException) { _status ->
     UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_search_online(
         it, FfiConverterString.lower(`query`),FfiConverterSequenceTypeCatalogSource.lower(`sources`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sets explicit series grouping metadata on a book or comic.
+     */
+    @Throws(OpenLeafException::class)override fun `setBookSeries`(`bookId`: kotlin.String, `seriesName`: kotlin.String?, `volumeNumber`: kotlin.UInt?): LibraryBook {
+            return FfiConverterTypeLibraryBook.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_set_book_series(
+        it, FfiConverterString.lower(`bookId`),FfiConverterOptionalString.lower(`seriesName`),FfiConverterOptionalUInt.lower(`volumeNumber`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Assigns custom shelf tags to a library book.
+     */
+    @Throws(OpenLeafException::class)override fun `setBookShelves`(`bookId`: kotlin.String, `shelves`: List<kotlin.String>): LibraryBook {
+            return FfiConverterTypeLibraryBook.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_set_book_shelves(
+        it, FfiConverterString.lower(`bookId`),FfiConverterSequenceString.lower(`shelves`),_status)
 }
     }
     )
@@ -2480,6 +2867,38 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Updates page count and cached cover path (used after Kotlin RAR `.cbr` inspection).
+     */
+    @Throws(OpenLeafException::class)override fun `updateBookMeta`(`bookId`: kotlin.String, `totalChapters`: kotlin.UInt, `coverUrl`: kotlin.String?): LibraryBook {
+            return FfiConverterTypeLibraryBook.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_update_book_meta(
+        it, FfiConverterString.lower(`bookId`),FfiConverterUInt.lower(`totalChapters`),FfiConverterOptionalString.lower(`coverUrl`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Updates note text or color on a highlight.
+     */
+    @Throws(OpenLeafException::class)override fun `updateHighlight`(`highlightId`: kotlin.String, `note`: kotlin.String, `color`: HighlightColor): Highlight {
+            return FfiConverterTypeHighlight.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_update_highlight(
+        it, FfiConverterString.lower(`highlightId`),FfiConverterString.lower(`note`),FfiConverterTypeHighlightColor.lower(`color`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Updates saved chapter/page progress and completion status.
      */
     @Throws(OpenLeafException::class)override fun `updateProgress`(`bookId`: kotlin.String, `currentChapter`: kotlin.UInt, `scrollOffset`: kotlin.Double, `totalChaptersOverride`: kotlin.UInt?): LibraryBook {
@@ -2527,6 +2946,49 @@ public object FfiConverterTypeOpenLeafEngine: FfiConverter<OpenLeafEngine, Point
         // The Rust code always expects pointers written as 8 bytes,
         // and will fail to compile if they don't fit.
         buf.putLong(Pointer.nativeValue(lower(value)))
+    }
+}
+
+
+
+/**
+ * Search match inside a book's chapters.
+ */
+data class BookSearchHit (
+    var `chapterIndex`: kotlin.UInt, 
+    var `chapterTitle`: kotlin.String, 
+    var `snippet`: kotlin.String, 
+    var `scrollOffset`: kotlin.Double
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBookSearchHit: FfiConverterRustBuffer<BookSearchHit> {
+    override fun read(buf: ByteBuffer): BookSearchHit {
+        return BookSearchHit(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BookSearchHit) = (
+            FfiConverterUInt.allocationSize(value.`chapterIndex`) +
+            FfiConverterString.allocationSize(value.`chapterTitle`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterDouble.allocationSize(value.`scrollOffset`)
+    )
+
+    override fun write(value: BookSearchHit, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`chapterIndex`, buf)
+            FfiConverterString.write(value.`chapterTitle`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterDouble.write(value.`scrollOffset`, buf)
     }
 }
 
@@ -2870,6 +3332,53 @@ public object FfiConverterTypeDailyReadingDay: FfiConverterRustBuffer<DailyReadi
 
 
 /**
+ * Dictionary definition result cached locally after lookup.
+ */
+data class DictionaryEntry (
+    var `word`: kotlin.String, 
+    var `phonetic`: kotlin.String?, 
+    var `partOfSpeech`: kotlin.String, 
+    var `definitions`: List<kotlin.String>, 
+    var `fromCache`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDictionaryEntry: FfiConverterRustBuffer<DictionaryEntry> {
+    override fun read(buf: ByteBuffer): DictionaryEntry {
+        return DictionaryEntry(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DictionaryEntry) = (
+            FfiConverterString.allocationSize(value.`word`) +
+            FfiConverterOptionalString.allocationSize(value.`phonetic`) +
+            FfiConverterString.allocationSize(value.`partOfSpeech`) +
+            FfiConverterSequenceString.allocationSize(value.`definitions`) +
+            FfiConverterBoolean.allocationSize(value.`fromCache`)
+    )
+
+    override fun write(value: DictionaryEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`word`, buf)
+            FfiConverterOptionalString.write(value.`phonetic`, buf)
+            FfiConverterString.write(value.`partOfSpeech`, buf)
+            FfiConverterSequenceString.write(value.`definitions`, buf)
+            FfiConverterBoolean.write(value.`fromCache`, buf)
+    }
+}
+
+
+
+/**
  * Diagnostic result returned when testing a library extension live.
  */
 data class ExtensionTestResult (
@@ -2913,6 +3422,65 @@ public object FfiConverterTypeExtensionTestResult: FfiConverterRustBuffer<Extens
 
 
 /**
+ * Saved text highlight and optional margin note attached to a passage.
+ */
+data class Highlight (
+    var `id`: kotlin.String, 
+    var `bookId`: kotlin.String, 
+    var `chapterIndex`: kotlin.UInt, 
+    var `scrollOffset`: kotlin.Double, 
+    var `excerpt`: kotlin.String, 
+    var `note`: kotlin.String, 
+    var `color`: HighlightColor, 
+    var `createdAtEpochSec`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHighlight: FfiConverterRustBuffer<Highlight> {
+    override fun read(buf: ByteBuffer): Highlight {
+        return Highlight(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeHighlightColor.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Highlight) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`bookId`) +
+            FfiConverterUInt.allocationSize(value.`chapterIndex`) +
+            FfiConverterDouble.allocationSize(value.`scrollOffset`) +
+            FfiConverterString.allocationSize(value.`excerpt`) +
+            FfiConverterString.allocationSize(value.`note`) +
+            FfiConverterTypeHighlightColor.allocationSize(value.`color`) +
+            FfiConverterLong.allocationSize(value.`createdAtEpochSec`)
+    )
+
+    override fun write(value: Highlight, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`bookId`, buf)
+            FfiConverterUInt.write(value.`chapterIndex`, buf)
+            FfiConverterDouble.write(value.`scrollOffset`, buf)
+            FfiConverterString.write(value.`excerpt`, buf)
+            FfiConverterString.write(value.`note`, buf)
+            FfiConverterTypeHighlightColor.write(value.`color`, buf)
+            FfiConverterLong.write(value.`createdAtEpochSec`, buf)
+    }
+}
+
+
+
+/**
  * A book stored locally in the user's library with reading progress metadata.
  */
 data class LibraryBook (
@@ -2931,7 +3499,10 @@ data class LibraryBook (
     var `lastReadEpochSec`: kotlin.Long?, 
     var `totalReadingSeconds`: kotlin.ULong, 
     var `isFinished`: kotlin.Boolean, 
-    var `comicDirection`: ComicDirection
+    var `comicDirection`: ComicDirection, 
+    var `shelves`: List<kotlin.String>, 
+    var `seriesName`: kotlin.String?, 
+    var `volumeNumber`: kotlin.UInt?
 ) {
     
     companion object
@@ -2959,6 +3530,9 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterULong.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterTypeComicDirection.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
         )
     }
 
@@ -2978,7 +3552,10 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterOptionalLong.allocationSize(value.`lastReadEpochSec`) +
             FfiConverterULong.allocationSize(value.`totalReadingSeconds`) +
             FfiConverterBoolean.allocationSize(value.`isFinished`) +
-            FfiConverterTypeComicDirection.allocationSize(value.`comicDirection`)
+            FfiConverterTypeComicDirection.allocationSize(value.`comicDirection`) +
+            FfiConverterSequenceString.allocationSize(value.`shelves`) +
+            FfiConverterOptionalString.allocationSize(value.`seriesName`) +
+            FfiConverterOptionalUInt.allocationSize(value.`volumeNumber`)
     )
 
     override fun write(value: LibraryBook, buf: ByteBuffer) {
@@ -2998,6 +3575,9 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterULong.write(value.`totalReadingSeconds`, buf)
             FfiConverterBoolean.write(value.`isFinished`, buf)
             FfiConverterTypeComicDirection.write(value.`comicDirection`, buf)
+            FfiConverterSequenceString.write(value.`shelves`, buf)
+            FfiConverterOptionalString.write(value.`seriesName`, buf)
+            FfiConverterOptionalUInt.write(value.`volumeNumber`, buf)
     }
 }
 
@@ -3156,7 +3736,11 @@ data class ReaderPreferences (
     var `fontSizeSp`: kotlin.Float, 
     var `lineHeightMultiplier`: kotlin.Float, 
     var `theme`: ReaderTheme, 
-    var `dailyGoalMinutes`: kotlin.UInt
+    var `dailyGoalMinutes`: kotlin.UInt, 
+    var `fontFamily`: ReaderFontFamily, 
+    var `marginDp`: kotlin.UInt, 
+    var `volumeKeyPaging`: kotlin.Boolean, 
+    var `twoPageLandscape`: kotlin.Boolean
 ) {
     
     companion object
@@ -3172,6 +3756,10 @@ public object FfiConverterTypeReaderPreferences: FfiConverterRustBuffer<ReaderPr
             FfiConverterFloat.read(buf),
             FfiConverterTypeReaderTheme.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterTypeReaderFontFamily.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -3179,7 +3767,11 @@ public object FfiConverterTypeReaderPreferences: FfiConverterRustBuffer<ReaderPr
             FfiConverterFloat.allocationSize(value.`fontSizeSp`) +
             FfiConverterFloat.allocationSize(value.`lineHeightMultiplier`) +
             FfiConverterTypeReaderTheme.allocationSize(value.`theme`) +
-            FfiConverterUInt.allocationSize(value.`dailyGoalMinutes`)
+            FfiConverterUInt.allocationSize(value.`dailyGoalMinutes`) +
+            FfiConverterTypeReaderFontFamily.allocationSize(value.`fontFamily`) +
+            FfiConverterUInt.allocationSize(value.`marginDp`) +
+            FfiConverterBoolean.allocationSize(value.`volumeKeyPaging`) +
+            FfiConverterBoolean.allocationSize(value.`twoPageLandscape`)
     )
 
     override fun write(value: ReaderPreferences, buf: ByteBuffer) {
@@ -3187,6 +3779,10 @@ public object FfiConverterTypeReaderPreferences: FfiConverterRustBuffer<ReaderPr
             FfiConverterFloat.write(value.`lineHeightMultiplier`, buf)
             FfiConverterTypeReaderTheme.write(value.`theme`, buf)
             FfiConverterUInt.write(value.`dailyGoalMinutes`, buf)
+            FfiConverterTypeReaderFontFamily.write(value.`fontFamily`, buf)
+            FfiConverterUInt.write(value.`marginDp`, buf)
+            FfiConverterBoolean.write(value.`volumeKeyPaging`, buf)
+            FfiConverterBoolean.write(value.`twoPageLandscape`, buf)
     }
 }
 
@@ -3352,7 +3948,10 @@ enum class BookFormat {
     EPUB,
     PDF,
     TXT,
-    CBZ;
+    CBZ,
+    FB2,
+    CBR,
+    CBT;
     companion object
 }
 
@@ -3485,6 +4084,41 @@ public object FfiConverterTypeExtensionKind: FfiConverterRustBuffer<ExtensionKin
     override fun allocationSize(value: ExtensionKind) = 4UL
 
     override fun write(value: ExtensionKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Color tag for reader text highlights.
+ */
+
+enum class HighlightColor {
+    
+    YELLOW,
+    MINT,
+    PINK,
+    BLUE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHighlightColor: FfiConverterRustBuffer<HighlightColor> {
+    override fun read(buf: ByteBuffer) = try {
+        HighlightColor.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: HighlightColor) = 4UL
+
+    override fun write(value: HighlightColor, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -3657,6 +4291,41 @@ public object FfiConverterTypeOpenLeafError : FfiConverterRustBuffer<OpenLeafExc
     }
 
 }
+
+
+
+/**
+ * Typography typeface options for the reflowable reader.
+ */
+
+enum class ReaderFontFamily {
+    
+    SERIF,
+    SANS,
+    MONO,
+    LEXEND;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReaderFontFamily: FfiConverterRustBuffer<ReaderFontFamily> {
+    override fun read(buf: ByteBuffer) = try {
+        ReaderFontFamily.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ReaderFontFamily) = 4UL
+
+    override fun write(value: ReaderFontFamily, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -3855,6 +4524,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeBookSearchHit: FfiConverterRustBuffer<List<BookSearchHit>> {
+    override fun read(buf: ByteBuffer): List<BookSearchHit> {
+        val len = buf.getInt()
+        return List<BookSearchHit>(len) {
+            FfiConverterTypeBookSearchHit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BookSearchHit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBookSearchHit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BookSearchHit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBookSearchHit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeBookmark: FfiConverterRustBuffer<List<Bookmark>> {
     override fun read(buf: ByteBuffer): List<Bookmark> {
         val len = buf.getInt()
@@ -3985,6 +4682,34 @@ public object FfiConverterSequenceTypeDailyReadingDay: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDailyReadingDay.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHighlight: FfiConverterRustBuffer<List<Highlight>> {
+    override fun read(buf: ByteBuffer): List<Highlight> {
+        val len = buf.getInt()
+        return List<Highlight>(len) {
+            FfiConverterTypeHighlight.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Highlight>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHighlight.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Highlight>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHighlight.write(it, buf)
         }
     }
 }

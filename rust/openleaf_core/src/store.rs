@@ -1,7 +1,7 @@
 use crate::extensions::{default_extensions, default_web_sites, validate_extension, validate_web_site};
 use crate::models::{
-    Bookmark, ComicDirection, DailyReadingDay, LibraryBook, LibraryExtension, OpenLeafError,
-    ReaderPreferences, ReadingStats, WebSite,
+    detect_series_and_volume, Bookmark, ComicDirection, DailyReadingDay, Highlight, HighlightColor,
+    LibraryBook, LibraryExtension, OpenLeafError, ReaderPreferences, ReadingStats, WebSite,
 };
 use chrono::{Duration, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,10 @@ pub struct PersistedState {
     pub seeded_v2_sources: bool,
     #[serde(default)]
     pub seeded_v3_sources: bool,
+    #[serde(default)]
+    pub highlights: Vec<Highlight>,
+    #[serde(default)]
+    pub shelves: Vec<String>,
     pub preferences: ReaderPreferences,
 }
 
@@ -33,6 +37,7 @@ pub struct LibraryStore {
     state_path: PathBuf,
     books_dir: PathBuf,
     covers_dir: PathBuf,
+    dictionary_cache_path: PathBuf,
     state: PersistedState,
 }
 
@@ -44,6 +49,7 @@ impl LibraryStore {
         fs::create_dir_all(&books_dir)?;
         let covers_dir = data_dir.join("covers");
         fs::create_dir_all(&covers_dir)?;
+        let dictionary_cache_path = data_dir.join("dictionary_cache.json");
         let state_path = data_dir.join("library_state.json");
 
         let mut state: PersistedState = if state_path.exists() {
@@ -94,11 +100,22 @@ impl LibraryStore {
             state.seeded_v3_sources = true;
             migrated = migrated || state_path.exists();
         }
+        for book in &mut state.books {
+            if book.series_name.is_none() {
+                let (s, v) = detect_series_and_volume(&book.title);
+                if s.is_some() {
+                    book.series_name = s;
+                    book.volume_number = v;
+                    migrated = migrated || state_path.exists();
+                }
+            }
+        }
 
         let store = Self {
             state_path,
             books_dir,
             covers_dir,
+            dictionary_cache_path,
             state,
         };
         if migrated {
@@ -115,6 +132,11 @@ impl LibraryStore {
     /// Directory where extracted local cover thumbnails are cached.
     pub fn covers_dir(&self) -> &Path {
         &self.covers_dir
+    }
+
+    /// Path to persistent JSON cache of looked-up dictionary definitions.
+    pub fn dictionary_cache_path(&self) -> &Path {
+        &self.dictionary_cache_path
     }
 
     /// Returns all books sorted by most recently read, then most recently added.
@@ -169,18 +191,137 @@ impl LibraryStore {
             })?;
         let removed = self.state.books.remove(idx);
         self.state.bookmarks.retain(|bm| bm.book_id != book_id);
+        self.state.highlights.retain(|hl| hl.book_id != book_id);
 
         let file_path = Path::new(&removed.file_path);
         if file_path.starts_with(&self.books_dir) && file_path.exists() {
             let _ = fs::remove_file(file_path);
         }
         if let Some(cover) = &removed.cover_url {
-            let cover_path = Path::new(cover);
+            let stripped = cover.strip_prefix("file://").unwrap_or(cover);
+            let cover_path = Path::new(stripped);
             if cover_path.starts_with(&self.covers_dir) && cover_path.exists() {
                 let _ = fs::remove_file(cover_path);
             }
         }
         self.save()
+    }
+
+    /// Updates total page count / cached cover URI (used by formats inspected in Kotlin such as `.cbr`).
+    pub fn update_book_meta(
+        &mut self,
+        book_id: &str,
+        total_chapters: u32,
+        cover_url: Option<String>,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let updated = {
+            let book = self
+                .state
+                .books
+                .iter_mut()
+                .find(|b| b.id == book_id)
+                .ok_or_else(|| OpenLeafError::NotFound {
+                    detail: format!("Book not found: {book_id}"),
+                })?;
+            if total_chapters > 0 {
+                book.total_chapters = total_chapters;
+            }
+            if let Some(c) = cover_url {
+                if !c.trim().is_empty() {
+                    book.cover_url = Some(c);
+                }
+            }
+            book.clone()
+        };
+        self.save()?;
+        Ok(updated)
+    }
+
+    /// Lists all custom shelf names created by the user.
+    pub fn list_shelves(&self) -> Vec<String> {
+        self.state.shelves.clone()
+    }
+
+    /// Creates a named library shelf/collection if it does not exist.
+    pub fn create_shelf(&mut self, name: &str) -> Result<Vec<String>, OpenLeafError> {
+        let clean = name.trim();
+        if clean.is_empty() {
+            return Err(OpenLeafError::InvalidInput {
+                detail: "Shelf name cannot be empty".to_string(),
+            });
+        }
+        if !self.state.shelves.iter().any(|s| s.eq_ignore_ascii_case(clean)) {
+            self.state.shelves.push(clean.to_string());
+            self.save()?;
+        }
+        Ok(self.state.shelves.clone())
+    }
+
+    /// Deletes a custom shelf and unassigns it from all books.
+    pub fn delete_shelf(&mut self, name: &str) -> Result<Vec<String>, OpenLeafError> {
+        let clean = name.trim();
+        self.state.shelves.retain(|s| !s.eq_ignore_ascii_case(clean));
+        for b in &mut self.state.books {
+            b.shelves.retain(|s| !s.eq_ignore_ascii_case(clean));
+        }
+        self.save()?;
+        Ok(self.state.shelves.clone())
+    }
+
+    /// Assigns the shelf membership list for a book.
+    pub fn set_book_shelves(
+        &mut self,
+        book_id: &str,
+        shelves: Vec<String>,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let cleaned: Vec<String> = shelves
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        for s in &cleaned {
+            if !self.state.shelves.iter().any(|existing| existing.eq_ignore_ascii_case(s)) {
+                self.state.shelves.push(s.clone());
+            }
+        }
+        let updated = {
+            let book = self
+                .state
+                .books
+                .iter_mut()
+                .find(|b| b.id == book_id)
+                .ok_or_else(|| OpenLeafError::NotFound {
+                    detail: format!("Book not found: {book_id}"),
+                })?;
+            book.shelves = cleaned;
+            book.clone()
+        };
+        self.save()?;
+        Ok(updated)
+    }
+
+    /// Sets explicit series grouping metadata for a book.
+    pub fn set_book_series(
+        &mut self,
+        book_id: &str,
+        series_name: Option<String>,
+        volume_number: Option<u32>,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let updated = {
+            let book = self
+                .state
+                .books
+                .iter_mut()
+                .find(|b| b.id == book_id)
+                .ok_or_else(|| OpenLeafError::NotFound {
+                    detail: format!("Book not found: {book_id}"),
+                })?;
+            book.series_name = series_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+            book.volume_number = volume_number;
+            book.clone()
+        };
+        self.save()?;
+        Ok(updated)
     }
 
     /// Updates comic/manga reading direction (LTR, RTL, or Webtoon) for a book.
@@ -386,6 +527,100 @@ impl LibraryStore {
         self.save()
     }
 
+    /// Returns color highlights & notes for a given book ordered by chapter and position.
+    pub fn list_highlights(&self, book_id: &str) -> Vec<Highlight> {
+        let mut items: Vec<Highlight> = self
+            .state
+            .highlights
+            .iter()
+            .filter(|hl| hl.book_id == book_id)
+            .cloned()
+            .collect();
+        items.sort_by(|a, b| {
+            a.chapter_index.cmp(&b.chapter_index).then_with(|| {
+                a.scroll_offset
+                    .partial_cmp(&b.scroll_offset)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        });
+        items
+    }
+
+    /// Adds a highlight with optional margin note and persists atomically.
+    pub fn add_highlight(&mut self, highlight: Highlight) -> Result<Highlight, OpenLeafError> {
+        if !self.has_book(&highlight.book_id) {
+            return Err(OpenLeafError::NotFound {
+                detail: format!("Book not found: {}", highlight.book_id),
+            });
+        }
+        self.state.highlights.push(highlight.clone());
+        self.save()?;
+        Ok(highlight)
+    }
+
+    /// Updates a highlight's note text or color.
+    pub fn update_highlight(
+        &mut self,
+        highlight_id: &str,
+        note: String,
+        color: HighlightColor,
+    ) -> Result<Highlight, OpenLeafError> {
+        let updated = {
+            let hl = self
+                .state
+                .highlights
+                .iter_mut()
+                .find(|h| h.id == highlight_id)
+                .ok_or_else(|| OpenLeafError::NotFound {
+                    detail: format!("Highlight not found: {highlight_id}"),
+                })?;
+            hl.note = note.trim().to_string();
+            hl.color = color;
+            hl.clone()
+        };
+        self.save()?;
+        Ok(updated)
+    }
+
+    /// Deletes a highlight by ID.
+    pub fn remove_highlight(&mut self, highlight_id: &str) -> Result<(), OpenLeafError> {
+        let before = self.state.highlights.len();
+        self.state.highlights.retain(|h| h.id != highlight_id);
+        if self.state.highlights.len() == before {
+            return Err(OpenLeafError::NotFound {
+                detail: format!("Highlight not found: {highlight_id}"),
+            });
+        }
+        self.save()
+    }
+
+    /// Exports all highlights & notes for a book as formatted Markdown.
+    pub fn export_highlights_markdown(&self, book_id: &str) -> Result<String, OpenLeafError> {
+        let book = self.get_book(book_id)?;
+        let highlights = self.list_highlights(book_id);
+        let mut out = format!("# {} — Reading Notes\n", book.title);
+        if !book.authors.is_empty() {
+            out.push_str(&format!("*By {}*\n", book.authors.join(", ")));
+        }
+        out.push('\n');
+        if highlights.is_empty() {
+            out.push_str("No highlights saved yet.\n");
+            return Ok(out);
+        }
+        for hl in highlights {
+            out.push_str(&format!(
+                "### Chapter {} ({:?})\n> {}\n\n",
+                hl.chapter_index + 1,
+                hl.color,
+                hl.excerpt.trim()
+            ));
+            if !hl.note.trim().is_empty() {
+                out.push_str(&format!("**Note:** {}\n\n", hl.note.trim()));
+            }
+        }
+        Ok(out)
+    }
+
     /// Lists installed library extensions.
     pub fn list_extensions(&self) -> Vec<LibraryExtension> {
         self.state.extensions.clone()
@@ -470,6 +705,7 @@ impl LibraryStore {
         prefs.font_size_sp = prefs.font_size_sp.clamp(12.0, 34.0);
         prefs.line_height_multiplier = prefs.line_height_multiplier.clamp(1.1, 2.4);
         prefs.daily_goal_minutes = prefs.daily_goal_minutes.clamp(1, 720);
+        prefs.margin_dp = prefs.margin_dp.clamp(12, 48);
         self.state.preferences = prefs.clone();
         self.save()?;
         Ok(prefs)
@@ -593,6 +829,9 @@ mod tests {
             total_reading_seconds: 0,
             is_finished: false,
             comic_direction: ComicDirection::Ltr,
+            shelves: Vec::new(),
+            series_name: None,
+            volume_number: None,
         };
         store.upsert_book(book).unwrap();
 
@@ -602,6 +841,59 @@ mod tests {
 
         let done = store.update_progress("test:1", 3, 0.95, None).unwrap();
         assert!(done.is_finished);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn highlights_shelves_and_series_detection_work() {
+        let dir = temp_dir("hl_shelf");
+        let mut store = LibraryStore::open(&dir).unwrap();
+        let (s_name, v_num) = detect_series_and_volume("Attack on Titan, Vol. 12");
+        assert_eq!(s_name.as_deref(), Some("Attack on Titan"));
+        assert_eq!(v_num, Some(12));
+
+        let book = LibraryBook {
+            id: "test:hl".into(),
+            title: "Attack on Titan, Vol. 12".into(),
+            authors: vec!["Hajime Isayama".into()],
+            format: BookFormat::Epub,
+            file_path: "dummy.epub".into(),
+            cover_url: None,
+            source_label: "Local".into(),
+            total_chapters: 3,
+            current_chapter: 0,
+            chapter_scroll_offset: 0.0,
+            progress_percent: 0.0,
+            added_at_epoch_sec: 1,
+            last_read_epoch_sec: None,
+            total_reading_seconds: 0,
+            is_finished: false,
+            comic_direction: ComicDirection::Ltr,
+            shelves: Vec::new(),
+            series_name: s_name,
+            volume_number: v_num,
+        };
+        store.upsert_book(book).unwrap();
+        store.create_shelf("Favorites").unwrap();
+        let shelved = store.set_book_shelves("test:hl", vec!["Favorites".into()]).unwrap();
+        assert_eq!(shelved.shelves, vec!["Favorites"]);
+
+        store
+            .add_highlight(Highlight {
+                id: "hl1".into(),
+                book_id: "test:hl".into(),
+                chapter_index: 0,
+                scroll_offset: 0.25,
+                excerpt: "Beyond the walls lies the ocean.".into(),
+                note: "Key quote".into(),
+                color: HighlightColor::Mint,
+                created_at_epoch_sec: 5,
+            })
+            .unwrap();
+        let md = store.export_highlights_markdown("test:hl").unwrap();
+        assert!(md.contains("Beyond the walls lies the ocean."));
+        assert!(md.contains("**Note:** Key quote"));
 
         let _ = fs::remove_dir_all(dir);
     }

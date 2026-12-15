@@ -12,8 +12,8 @@ android {
         applicationId = "com.openleaf.reader"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -60,4 +60,5 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("net.java.dev.jna:jna:5.15.0@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("com.github.junrar:junrar:7.5.5")
 }

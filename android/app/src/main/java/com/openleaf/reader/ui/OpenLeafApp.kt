@@ -80,6 +80,7 @@ fun OpenLeafApp(
         when (activeBook.format) {
             BookFormat.PDF -> PdfReaderScreen(
                 book = activeBook,
+                preferences = state.preferences,
                 onBack = vm::closeReader,
                 onProgressUpdate = { page, scroll, total ->
                     vm.updateBookProgress(page, scroll, total)
@@ -87,9 +88,12 @@ fun OpenLeafApp(
                 onRecordSessionSeconds = vm::recordReadingTime,
                 onAddBookmark = vm::addBookmark,
             )
-            BookFormat.CBZ -> ComicReaderScreen(
+            BookFormat.CBZ, BookFormat.CBR, BookFormat.CBT -> ComicReaderScreen(
                 book = activeBook,
                 bookmarks = state.activeBookmarks,
+                nextVolume = vm.findNextVolume(activeBook),
+                volumeKeyPaging = state.preferences.volumeKeyPaging,
+                onOpenNextVolume = { nextBook -> vm.openBook(nextBook) },
                 onLoadPageBytes = { pageIdx -> vm.loadCbzPage(activeBook.id, pageIdx) },
                 onSetDirection = { dir -> vm.setComicDirection(activeBook.id, dir) },
                 onBack = vm::closeReader,
@@ -105,14 +109,23 @@ fun OpenLeafApp(
                 chapter = state.activeChapter,
                 chaptersToc = state.activeChaptersToc,
                 bookmarks = state.activeBookmarks,
+                highlights = state.activeHighlights,
                 preferences = state.preferences,
                 isLoading = state.isLoadingChapter,
+                nextVolume = vm.findNextVolume(activeBook),
+                onOpenNextVolume = { nextBook -> vm.openBook(nextBook) },
                 onBack = vm::closeReader,
                 onSelectChapter = { ch, offset -> vm.openChapter(ch, offset) },
                 onProgressUpdate = { ch, offset -> vm.updateBookProgress(ch, offset) },
                 onRecordSessionSeconds = vm::recordReadingTime,
                 onAddBookmark = vm::addBookmark,
                 onRemoveBookmark = vm::removeBookmark,
+                onAddHighlight = vm::addHighlight,
+                onUpdateHighlight = vm::updateHighlight,
+                onRemoveHighlight = vm::removeHighlight,
+                onExportHighlightsMarkdown = { vm.exportHighlightsMarkdown(activeBook.id) },
+                onSearchInBook = { query -> vm.searchInBook(activeBook.id, query) },
+                onLookupWord = { word -> vm.lookupWord(word) },
                 onUpdatePreferences = vm::updatePreferences,
                 onLoadEpubImage = { entryPath -> vm.loadEpubImage(activeBook.id, entryPath) },
             )
@@ -185,15 +198,31 @@ fun OpenLeafApp(
                 MainTab.Library -> LibraryScreen(
                     books = state.libraryBooks,
                     stats = state.readingStats,
+                    customShelves = state.customShelves,
                     onOpenBook = vm::openBook,
                     onDeleteBook = vm::removeBook,
                     onImportLocal = {
                         filePicker.launch(
-                            arrayOf("application/epub+zip", "application/pdf", "text/plain", "*/*"),
+                            arrayOf(
+                                "application/epub+zip",
+                                "application/x-fictionbook+xml",
+                                "application/pdf",
+                                "application/vnd.comicbook+zip",
+                                "application/vnd.comicbook-rar",
+                                "application/x-cbz",
+                                "application/x-cbr",
+                                "application/x-cbt",
+                                "text/plain",
+                                "*/*",
+                            ),
                         )
                     },
                     onOpenDiscover = { vm.selectTab(MainTab.Discover) },
                     onOpenStats = { vm.selectTab(MainTab.Stats) },
+                    onCreateShelf = vm::createShelf,
+                    onDeleteShelf = vm::deleteShelf,
+                    onSetBookShelves = vm::setBookShelves,
+                    onSetBookSeries = vm::setBookSeries,
                 )
                 MainTab.Discover -> DiscoverScreen(
                     searchQuery = state.searchQuery,

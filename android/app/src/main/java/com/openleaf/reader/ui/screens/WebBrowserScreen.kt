@@ -483,11 +483,17 @@ fun WebBrowserScreen(
                                 val lowerUrl = url.lowercase()
                                 val isLikelyBook = isDirectBookFileUrl(url) ||
                                     guessed.endsWith(".epub", ignoreCase = true) ||
+                                    guessed.endsWith(".fb2", ignoreCase = true) ||
                                     guessed.endsWith(".pdf", ignoreCase = true) ||
                                     guessed.endsWith(".cbz", ignoreCase = true) ||
+                                    guessed.endsWith(".cbr", ignoreCase = true) ||
+                                    guessed.endsWith(".cbt", ignoreCase = true) ||
                                     guessed.endsWith(".txt", ignoreCase = true) ||
                                     lowerMime.contains("epub") ||
+                                    lowerMime.contains("fictionbook") ||
                                     lowerMime.contains("cbz") ||
+                                    lowerMime.contains("cbr") ||
+                                    lowerMime.contains("cbt") ||
                                     lowerMime.contains("comicbook") ||
                                     lowerMime.contains("pdf") ||
                                     lowerMime.contains("octet-stream") ||
@@ -765,8 +771,12 @@ private fun isDirectBookFileUrl(url: String): Boolean {
     val clean = url.substringBefore('#').substringBefore('?').lowercase()
     if (clean.endsWith(".html") || clean.endsWith(".htm")) return false
     return clean.endsWith(".epub") ||
+        clean.endsWith(".fb2") ||
+        clean.endsWith(".fb2.zip") ||
         clean.endsWith(".pdf") ||
         clean.endsWith(".cbz") ||
+        clean.endsWith(".cbr") ||
+        clean.endsWith(".cbt") ||
         clean.endsWith(".txt") ||
         Regex(".*/pdf/[^/]+$").matches(clean)
 }

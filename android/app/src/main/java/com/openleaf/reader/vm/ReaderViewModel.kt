@@ -8,6 +8,7 @@ import android.webkit.CookieManager
 import android.webkit.URLUtil
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openleaf.reader.comic.CbrArchiveHelper
 import com.openleaf.reader.web.WebSiteDomSearcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import uniffi.openleaf_core.BookFormat
+import uniffi.openleaf_core.BookSearchHit
 import uniffi.openleaf_core.Bookmark
 import uniffi.openleaf_core.BrowseCatalogPage
 import uniffi.openleaf_core.CatalogBook
@@ -30,11 +32,15 @@ import uniffi.openleaf_core.CatalogSource
 import uniffi.openleaf_core.ChapterContent
 import uniffi.openleaf_core.ChapterSummary
 import uniffi.openleaf_core.ComicDirection
+import uniffi.openleaf_core.DictionaryEntry
 import uniffi.openleaf_core.ExtensionKind
 import uniffi.openleaf_core.ExtensionTestResult
+import uniffi.openleaf_core.Highlight
+import uniffi.openleaf_core.HighlightColor
 import uniffi.openleaf_core.LibraryBook
 import uniffi.openleaf_core.LibraryExtension
 import uniffi.openleaf_core.OpenLeafEngine
+import uniffi.openleaf_core.ReaderFontFamily
 import uniffi.openleaf_core.ReaderPreferences
 import uniffi.openleaf_core.ReaderTheme
 import uniffi.openleaf_core.ReadingStats
@@ -111,16 +117,22 @@ data class OpenLeafUiState(
     val isAutoAddingExtension: Boolean = false,
     val exportedExtensionJson: String? = null,
     val readingStats: ReadingStats? = null,
+    val customShelves: List<String> = emptyList(),
     val preferences: ReaderPreferences = ReaderPreferences(
         fontSizeSp = 18f,
         lineHeightMultiplier = 1.55f,
         theme = ReaderTheme.SEPIA,
         dailyGoalMinutes = 15u,
+        fontFamily = ReaderFontFamily.SERIF,
+        marginDp = 24u,
+        volumeKeyPaging = true,
+        twoPageLandscape = true,
     ),
     val activeBook: LibraryBook? = null,
     val activeChapter: ChapterContent? = null,
     val activeChaptersToc: List<ChapterSummary> = emptyList(),
     val activeBookmarks: List<Bookmark> = emptyList(),
+    val activeHighlights: List<Highlight> = emptyList(),
     val isLoadingChapter: Boolean = false,
     val isSearching: Boolean = false,
     val isLoadingFeatured: Boolean = false,
@@ -165,7 +177,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     val prefs = engine.getPreferences()
                     val exts = engine.listExtensions()
                     val sites = engine.listWebSites()
-                    EngineSnapshot(books, stats, prefs, exts, sites)
+                    val shelves = engine.listShelves()
+                    EngineSnapshot(books, stats, prefs, exts, sites, shelves)
                 }
             }.onSuccess { snap ->
                 _state.update {
@@ -175,6 +188,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                         preferences = snap.prefs,
                         extensions = snap.extensions,
                         webSites = snap.webSites,
+                        customShelves = snap.shelves,
                     )
                 }
             }.onFailure { e ->
@@ -313,7 +327,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     try {
-                        engine.downloadAndAddBook(book)
+                        finalizeImportedBook(engine.downloadAndAddBook(book))
                     } catch (primaryErr: Throwable) {
                         val fallbackUrl = book.downloadUrl?.takeIf {
                             it.startsWith("http://") || it.startsWith("https://")
@@ -377,7 +391,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                         tempFile.outputStream().use { output -> input.copyTo(output) }
                     } ?: error("Cannot read selected file")
                     try {
-                        engine.importLocalBook(tempFile.absolutePath, name)
+                        finalizeImportedBook(engine.importLocalBook(tempFile.absolutePath, name))
                     } finally {
                         tempFile.delete()
                     }
@@ -406,7 +420,9 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openBook(book: LibraryBook) {
         viewModelScope.launch {
-            val isReflowText = book.format != BookFormat.PDF && book.format != BookFormat.CBZ
+            val isReflowText = book.format == BookFormat.EPUB ||
+                book.format == BookFormat.TXT ||
+                book.format == BookFormat.FB2
             _state.update {
                 it.copy(
                     activeBook = book,
@@ -417,27 +433,34 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val toc = engine.getChapters(book.id)
-                    val bookmarks = engine.listBookmarks(book.id)
+                    val prepared = if (book.format == BookFormat.CBR &&
+                        (book.totalChapters <= 1u || book.coverUrl == null)
+                    ) {
+                        finalizeImportedBook(book)
+                    } else {
+                        book
+                    }
+                    val toc = engine.getChapters(prepared.id)
+                    val bookmarks = engine.listBookmarks(prepared.id)
+                    val highlights = engine.listHighlights(prepared.id)
                     val chapter = if (isReflowText) {
-                        engine.readChapter(book.id, book.currentChapter)
+                        engine.readChapter(prepared.id, prepared.currentChapter)
                     } else null
-                    Triple(toc, bookmarks, chapter)
+                    OpenBookLoaded(prepared, toc, bookmarks, highlights, chapter)
                 }
-            }.onSuccess { (toc, bookmarks, chapter) ->
+            }.onSuccess { loaded ->
                 _state.update { s ->
-                    val currentActive = s.activeBook
+                    val normalizedBook = if (loaded.book.format.isComicFormat() && loaded.toc.isNotEmpty()) {
+                        loaded.book.copy(totalChapters = loaded.toc.size.toUInt())
+                    } else {
+                        loaded.book
+                    }
                     s.copy(
-                        activeBook = currentActive?.let {
-                            if (it.format == BookFormat.CBZ && toc.isNotEmpty()) {
-                                it.copy(totalChapters = toc.size.toUInt())
-                            } else {
-                                it
-                            }
-                        },
-                        activeChaptersToc = toc,
-                        activeBookmarks = bookmarks,
-                        activeChapter = chapter,
+                        activeBook = normalizedBook,
+                        activeChaptersToc = loaded.toc,
+                        activeBookmarks = loaded.bookmarks,
+                        activeHighlights = loaded.highlights,
+                        activeChapter = loaded.chapter,
                         isLoadingChapter = false,
                     )
                 }
@@ -454,11 +477,155 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     suspend fun loadCbzPage(bookId: String, pageIndex: UInt): ByteArray = withContext(Dispatchers.IO) {
-        engine.readCbzPage(bookId, pageIndex)
+        val active = _state.value.activeBook?.takeIf { it.id == bookId }
+            ?: _state.value.libraryBooks.firstOrNull { it.id == bookId }
+        if (active?.format == BookFormat.CBR) {
+            CbrArchiveHelper.readPageBytes(File(active.filePath), pageIndex.toInt())
+        } else {
+            engine.readCbzPage(bookId, pageIndex)
+        }
     }
 
     suspend fun loadEpubImage(bookId: String, entryPath: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching { engine.readEpubImage(bookId, entryPath) }.getOrNull()
+    }
+
+    suspend fun searchInBook(bookId: String, query: String): List<BookSearchHit> =
+        withContext(Dispatchers.IO) {
+            runCatching { engine.searchInsideBook(bookId, query) }.getOrDefault(emptyList())
+        }
+
+    suspend fun lookupWord(word: String): Result<DictionaryEntry> = withContext(Dispatchers.IO) {
+        runCatching { engine.lookupDictionaryWord(word) }
+    }
+
+    fun addHighlight(
+        chapterIndex: UInt,
+        scrollOffset: Double,
+        excerpt: String,
+        note: String,
+        color: HighlightColor,
+    ) {
+        val book = _state.value.activeBook ?: return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    engine.addHighlight(book.id, chapterIndex, scrollOffset, excerpt, note, color)
+                    engine.listHighlights(book.id)
+                }
+            }.onSuccess { list ->
+                _state.update { it.copy(activeHighlights = list, statusMessage = "Saved highlight") }
+            }.onFailure { e ->
+                _state.update { it.copy(errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun updateHighlight(highlightId: String, note: String, color: HighlightColor) {
+        val book = _state.value.activeBook ?: return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    engine.updateHighlight(highlightId, note, color)
+                    engine.listHighlights(book.id)
+                }
+            }.onSuccess { list ->
+                _state.update { it.copy(activeHighlights = list) }
+            }.onFailure { e ->
+                _state.update { it.copy(errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun removeHighlight(highlightId: String) {
+        val book = _state.value.activeBook ?: return
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    engine.removeHighlight(highlightId)
+                    engine.listHighlights(book.id)
+                }
+            }.onSuccess { list ->
+                _state.update { it.copy(activeHighlights = list) }
+            }
+        }
+    }
+
+    suspend fun exportHighlightsMarkdown(bookId: String): String = withContext(Dispatchers.IO) {
+        engine.exportHighlightsMarkdown(bookId)
+    }
+
+    fun createShelf(name: String) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { engine.createShelf(name) } }
+                .onSuccess { list ->
+                    _state.update { it.copy(customShelves = list, statusMessage = "Shelf \"$name\" ready") }
+                }
+                .onFailure { e -> _state.update { it.copy(errorMessage = e.message) } }
+        }
+    }
+
+    fun deleteShelf(name: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val shelves = engine.deleteShelf(name)
+                    val books = engine.listLibrary()
+                    shelves to books
+                }
+            }.onSuccess { (shelves, books) ->
+                _state.update { it.copy(customShelves = shelves, libraryBooks = books) }
+            }
+        }
+    }
+
+    fun setBookShelves(bookId: String, shelves: List<String>) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val updated = engine.setBookShelves(bookId, shelves)
+                    val allShelves = engine.listShelves()
+                    updated to allShelves
+                }
+            }.onSuccess { (updated, allShelves) ->
+                _state.update { s ->
+                    s.copy(
+                        customShelves = allShelves,
+                        libraryBooks = s.libraryBooks.map { if (it.id == updated.id) updated else it },
+                        activeBook = if (s.activeBook?.id == updated.id) updated else s.activeBook,
+                    )
+                }
+            }
+        }
+    }
+
+    fun setBookSeries(bookId: String, seriesName: String?, volumeNumber: UInt?) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    engine.setBookSeries(bookId, seriesName, volumeNumber)
+                }
+            }.onSuccess { updated ->
+                _state.update { s ->
+                    s.copy(
+                        libraryBooks = s.libraryBooks.map { if (it.id == updated.id) updated else it },
+                        activeBook = if (s.activeBook?.id == updated.id) updated else s.activeBook,
+                    )
+                }
+            }
+        }
+    }
+
+    fun findNextVolume(book: LibraryBook): LibraryBook? {
+        val series = book.seriesName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val curVol = book.volumeNumber ?: return null
+        return _state.value.libraryBooks
+            .filter {
+                it.id != book.id &&
+                    it.seriesName?.trim()?.lowercase() == series &&
+                    (it.volumeNumber ?: 0u) > curVol
+            }
+            .minByOrNull { it.volumeNumber ?: UInt.MAX_VALUE }
     }
 
     fun setComicDirection(bookId: String, direction: ComicDirection) {
@@ -487,6 +654,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 activeChapter = null,
                 activeChaptersToc = emptyList(),
                 activeBookmarks = emptyList(),
+                activeHighlights = emptyList(),
             )
         }
         refreshAll()
@@ -957,7 +1125,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val stem = guessed.substringBeforeLast('.').ifBlank { "web_book" }
                 val displayName = "$stem.$detectedExt"
-                return engine.importLocalBook(tempFile.absolutePath, displayName)
+                return finalizeImportedBook(engine.importLocalBook(tempFile.absolutePath, displayName))
             } finally {
                 conn.disconnect()
             }
@@ -1255,6 +1423,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+    private fun finalizeImportedBook(book: LibraryBook): LibraryBook {
+        if (book.format != BookFormat.CBR) return book
+        val file = File(book.filePath)
+        val count = runCatching { CbrArchiveHelper.listPages(file).size }.getOrDefault(1).coerceAtLeast(1)
+        val safeId = book.id.replace(Regex("[^A-Za-z0-9]"), "_")
+        val coverFile = File(engine.getCoversDir(), "$safeId.cover")
+        val hasCover = CbrArchiveHelper.extractCover(file, coverFile)
+        val coverUri = if (hasCover && coverFile.exists()) "file://${coverFile.absolutePath}" else book.coverUrl
+        return engine.updateBookMeta(book.id, count.toUInt(), coverUri)
+    }
+
     private fun detectBookExtension(
         rawUrl: String,
         disposition: String?,
@@ -1264,6 +1443,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
     ): String? {
         val headerStr = String(magicHeader, Charsets.ISO_8859_1)
         if (headerStr.startsWith("%PDF-")) return "pdf"
+        if (headerStr.startsWith("Rar!")) return "cbr"
         val isHtmlMagic = headerStr.trimStart().lowercase().let {
             it.startsWith("<!doc") || it.startsWith("<html")
         }
@@ -1278,6 +1458,19 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
             magicHeader[2] == 0x03.toByte() &&
             magicHeader[3] == 0x04.toByte()
         return when {
+            lowerMime.contains("x-cbr") ||
+                lowerMime.contains("comicbook-rar") ||
+                lowerName.contains(".cbr") ||
+                cleanUrl.endsWith(".cbr") -> if (isZipMagic) "cbz" else "cbr"
+            lowerMime.contains("x-cbt") ||
+                lowerMime.contains("comicbook+tar") ||
+                lowerName.contains(".cbt") ||
+                cleanUrl.endsWith(".cbt") -> "cbt"
+            lowerMime.contains("fictionbook") ||
+                lowerName.contains(".fb2") ||
+                cleanUrl.endsWith(".fb2") ||
+                cleanUrl.endsWith(".fb2.zip") ||
+                headerStr.contains("<FictionBook") -> "fb2"
             lowerMime.contains("cbz") ||
                 lowerMime.contains("comicbook") ||
                 lowerName.contains(".cbz") ||
@@ -1335,4 +1528,16 @@ private data class EngineSnapshot(
     val prefs: ReaderPreferences,
     val extensions: List<LibraryExtension>,
     val webSites: List<WebSite>,
+    val shelves: List<String>,
 )
+
+private data class OpenBookLoaded(
+    val book: LibraryBook,
+    val toc: List<ChapterSummary>,
+    val bookmarks: List<Bookmark>,
+    val highlights: List<Highlight>,
+    val chapter: ChapterContent?,
+)
+
+fun BookFormat.isComicFormat(): Boolean =
+    this == BookFormat.CBZ || this == BookFormat.CBR || this == BookFormat.CBT
