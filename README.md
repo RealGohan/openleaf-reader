@@ -3,7 +3,10 @@
 > [!WARNING]
 > **Vibe-Coded Project Disclaimer:** OpenLeaf Reader was vibe-coded iteratively with AI assistance. Expect rough edges, imperfect HTML/JS website scraping heuristics, and un-audited edge cases. Review the source code before trusting it in production or with sensitive accounts.
 
-An open-source, Kindle-style Android e-reader powered by a **Rust core engine** (`openleaf_core`) and a **Kotlin / Jetpack Compose** UI connected via **UniFFI**.
+An open-source, Kindle-style Android e-reader, manga & comic reader powered by a **Rust core engine** (`openleaf_core`) and a **Kotlin / Jetpack Compose** UI connected via **UniFFI**.
+
+> [!NOTE]
+> **Looking for Collaborators:** Any developers who want to help improve OpenLeaf Reader or join this project are welcome to contact `@RealGohan` by opening a [GitHub Issue](https://github.com/RealGohan/openleaf-reader/issues) or PR.
 
 ---
 
@@ -15,14 +18,21 @@ An open-source, Kindle-style Android e-reader powered by a **Rust core engine** 
 
 ### Book-Like Page-by-Page Reading
 * **Screen-Fitted EPUB & TXT Pagination:** Measures exact viewport dimensions (`BoxWithConstraints` + `TextMeasurer`) and splits long paragraphs at exact `getLineEnd` boundaries—no vertical scrolling or skipped chapters.
+* **Illustrated EPUB Rendering:** Extracts and renders embedded `<img src>` and `<svg><image>` illustrations and comic panels inside EPUB chapters alongside auto-cached local cover artwork.
 * **Physical Page Turning:** `HorizontalPager` with subtle sheet-turn depth/fade transforms, left 30% / center 40% / right 30% Kindle tap zones, automatic forward/backward chapter-boundary transitions, running header, `Page X of Y` footer, and bottom page scrubber.
 * **Reader Customization:** Font size slider, line spacing multiplier, four themes (**Light**, **Sepia**, **Dark**, **AMOLED**), resilient EPUB parser, chapter Table of Contents, and bookmarks.
 * **Native PDF Viewer:** Hardware-accelerated `PdfRenderer` inside a mutex-guarded `HorizontalPager` supporting pinch-to-zoom, edge-tap page turning, and page scrubbing.
 
+### Manga & Comic Reading (`CBZ` & Webtoon)
+* **Native `.cbz` Archive Engine:** Natural numeric filename sorting (`natural_cmp`), page-by-page extraction (`read_cbz_page`), local thumbnail extraction, and ZIP magic-byte verification.
+* **Three Reading Modes (`ComicDirection`):** Switch anytime between **Comic (LTR)** horizontal paging, **Manga (RTL)** right-to-left reversed paging & tap zones, and **Webtoon** continuous vertical strip mode.
+* **Gesture Zoom & Smart Caching:** Two-finger pinch zoom and double-tap `1x`/`2.2x` toggle with bounded panning when zoomed, backed by a 10-page downsampled `LruCache` and neighbor-page prefetching.
+* **1-Tap Web Comic Chapter Packer:** In the in-app Web browser, tap the comic pack action on any multi-image manga/webtoon page to download large panel images (with browser cookies & `Referer`) and bundle them into an offline `.cbz` item in your library.
+
 ### Open-Library Search, Browsing & 1-Tap Read
-* **Parallel Catalog Search (`openleaf_core`):** Queries **Project Gutenberg** (direct OPDS), **Fireside Folio**, **Open Library** (public domain), **Internet Archive** (unrestricted EPUB/PDF), **OpenAlex Open Books PDF**, **Standard Ebooks**, and optional **arXiv Papers**.
-* **Relevance Ranking & Deduplication:** Scores exact/partial title & author matches, filters off-topic noise from broad archives, deduplicates identical editions while preserving backup mirrors, rejects HTML/login pages via `%PDF-` / ZIP magic bytes, and opens downloaded books straight into the reader in one tap.
-* **Catalog & Shelf Browser:** Browse catalogs without searching first—supports OPDS category shelves, next-page pagination (`Load More Books`), live local filtering, and 1-tap reading.
+* **Parallel Catalog Search (`openleaf_core`):** Queries **Project Gutenberg** (direct OPDS), **Fireside Folio**, **Open Library** (public domain), **Internet Archive** (unrestricted EPUB, PDF & `"Comic Book ZIP"`), **OpenAlex Open Books PDF**, **Standard Ebooks**, and optional **arXiv Papers**.
+* **Relevance Ranking & Deduplication:** Scores exact/partial title & author matches, filters off-topic noise from broad archives, deduplicates identical editions while preserving backup mirrors, rejects HTML/login pages via `%PDF-` / ZIP magic bytes, detects EPUB vs CBZ archives automatically, and opens downloaded items straight into the reader in one tap.
+* **Catalog & Shelf Browser:** Browse catalogs without searching first—including **Internet Archive**'s `"Comics & Manga (CBZ)"` shelf, OPDS category shelves, next-page pagination (`Load More Books`), live local filtering, and 1-tap reading.
 
 ### Paste-Any-Link Extension Manager (`HTML`, `CSS`, `JavaScript`, `OPDS`, `JSON`)
 * **Zero-Config Link Import:** Paste any website URL, OPDS feed, REST JSON URL, or `.json` manifest into **Sources** -> **Add Source**. OpenLeaf probes the target for OPDS catalogs, OpenSearch templates, HTML `<form>` inputs, or JavaScript SPA roots (`React`/`Vue`/`Next.js`).
@@ -32,8 +42,8 @@ An open-source, Kindle-style Android e-reader powered by a **Rust core engine** 
 * **Shareable Rules:** Live **Test** diagnostics, **Export JSON**, and **Import JSON** support.
 
 ### Built-in Web Browser & "Open with OpenLeaf"
-* **In-App Web Tab:** Save favorite book websites (`OpenStax`, `Global Grey Ebooks`, `OAPEN Library`, `Standard Ebooks`, `Project Gutenberg`, `Open Library`, `Internet Archive`, `DOAB`, `arXiv`, or any custom URL). Tapping an `.epub`, `.pdf`, or `.txt` download link intercepts it cleanly using browser cookies and imports it directly into your library.
-* **External File Support:** Registered for Android `ACTION_VIEW` intents so `.epub`, `.pdf`, and `.txt` files opened from external browsers or file managers open in OpenLeaf, alongside local file import from **Library**.
+* **In-App Web Tab:** Save favorite book & comic websites (`Digital Comic Museum`, `Comic Book Plus`, `Internet Archive Comics`, `OpenStax`, `Global Grey Ebooks`, `OAPEN Library`, `Standard Ebooks`, `Project Gutenberg`, `Open Library`, `Internet Archive`, `DOAB`, `arXiv`, or any custom URL). Tapping an `.epub`, `.cbz`, `.pdf`, or `.txt` download link intercepts it cleanly using browser cookies and imports it directly into your library, or use the toolbar packer on webcomic chapters.
+* **External File Support:** Registered for Android `ACTION_VIEW` intents so `.epub`, `.cbz`, `.pdf`, and `.txt` files opened from external browsers or file managers open in OpenLeaf, alongside local file import from **Library**.
 
 ### Reading Progress & Streaks
 * **Local Rust Persistence (`library_state.json`):** Saves chapter/page position, overall percentage progress, reading time per book, current & longest daily streaks, total unique reading days, configurable daily reading goal minutes, and 30-day activity history.
@@ -42,9 +52,17 @@ An open-source, Kindle-style Android e-reader powered by a **Rust core engine** 
 
 ## Architecture
 
-* [`rust/openleaf_core/`](rust/openleaf_core/) — Core Rust engine: parallel catalog search & ranking, OPDS/Atom XML parser, `scraper` HTML/CSS crawler, EPUB/TXT parsers, atomic JSON store, and UniFFI scaffolding.
+* [`rust/openleaf_core/`](rust/openleaf_core/) — Core Rust engine: parallel catalog search & ranking, OPDS/Atom XML parser, `scraper` HTML/CSS crawler, EPUB/TXT/CBZ parsers & image packer, atomic JSON store, and UniFFI scaffolding.
 * [`rust/uniffi-bindgen/`](rust/uniffi-bindgen/) — Workspace CLI helper that regenerates Kotlin UniFFI bindings (`openleaf_core.kt`).
-* [`android/`](android/) — Kotlin + Jetpack Compose Android app (`minSdk 26`, `targetSdk 34`), including Material You theming, `HorizontalPager` book/PDF readers, and `WebSiteDomSearcher` JS DOM crawler.
+* [`android/`](android/) — Kotlin + Jetpack Compose Android app (`minSdk 26`, `targetSdk 34`), including Material You theming, `HorizontalPager` book/PDF readers, `ComicReaderScreen` (Comic LTR / Manga RTL / Webtoon), and `WebSiteDomSearcher` JS DOM crawler.
+
+---
+
+## Contributing & Collaborators
+
+OpenLeaf Reader is open source (`MIT`) and actively evolving! **Any developers who want to join this project, contribute features/fixes, or collaborate are warmly invited to reach out:**
+* Open an issue or introduce yourself on **[GitHub Issues](https://github.com/RealGohan/openleaf-reader/issues)**
+* Contact **`@RealGohan`** on GitHub or submit a Pull Request directly against `main`
 
 ---
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.openleaf.reader.ui.screens.BrowseCatalogScreen
+import com.openleaf.reader.ui.screens.ComicReaderScreen
 import com.openleaf.reader.ui.screens.DiscoverScreen
 import com.openleaf.reader.ui.screens.ExtensionsScreen
 import com.openleaf.reader.ui.screens.LibraryScreen
@@ -76,8 +77,8 @@ fun OpenLeafApp(
     val activeBook = state.activeBook
     if (activeBook != null) {
         BackHandler { vm.closeReader() }
-        if (activeBook.format == BookFormat.PDF) {
-            PdfReaderScreen(
+        when (activeBook.format) {
+            BookFormat.PDF -> PdfReaderScreen(
                 book = activeBook,
                 onBack = vm::closeReader,
                 onProgressUpdate = { page, scroll, total ->
@@ -86,8 +87,20 @@ fun OpenLeafApp(
                 onRecordSessionSeconds = vm::recordReadingTime,
                 onAddBookmark = vm::addBookmark,
             )
-        } else {
-            ReaderScreen(
+            BookFormat.CBZ -> ComicReaderScreen(
+                book = activeBook,
+                bookmarks = state.activeBookmarks,
+                onLoadPageBytes = { pageIdx -> vm.loadCbzPage(activeBook.id, pageIdx) },
+                onSetDirection = { dir -> vm.setComicDirection(activeBook.id, dir) },
+                onBack = vm::closeReader,
+                onProgressUpdate = { page, scroll, total ->
+                    vm.updateBookProgress(page, scroll, total)
+                },
+                onRecordSessionSeconds = vm::recordReadingTime,
+                onAddBookmark = vm::addBookmark,
+                onRemoveBookmark = vm::removeBookmark,
+            )
+            else -> ReaderScreen(
                 book = activeBook,
                 chapter = state.activeChapter,
                 chaptersToc = state.activeChaptersToc,
@@ -101,6 +114,7 @@ fun OpenLeafApp(
                 onAddBookmark = vm::addBookmark,
                 onRemoveBookmark = vm::removeBookmark,
                 onUpdatePreferences = vm::updatePreferences,
+                onLoadEpubImage = { entryPath -> vm.loadEpubImage(activeBook.id, entryPath) },
             )
         }
         return
@@ -201,7 +215,14 @@ fun OpenLeafApp(
                     onOpenWebBrowser = { vm.selectTab(MainTab.Web) },
                     onImportLocal = {
                         filePicker.launch(
-                            arrayOf("application/epub+zip", "application/pdf", "text/plain", "*/*"),
+                            arrayOf(
+                                "application/epub+zip",
+                                "application/pdf",
+                                "application/vnd.comicbook+zip",
+                                "application/x-cbz",
+                                "text/plain",
+                                "*/*",
+                            ),
                         )
                     },
                 )
@@ -215,6 +236,9 @@ fun OpenLeafApp(
                     onDeleteSite = vm::removeWebSite,
                     onDownloadDetected = { url, ua, disp, mime, referer ->
                         vm.downloadFromWebView(context, url, ua, disp, mime, referer)
+                    },
+                    onPackWebComic = { title, pageUrl, imageUrls, ua, referer ->
+                        vm.packWebImagesToComic(context, title, pageUrl, imageUrls, ua, referer)
                     },
                     onReadBook = vm::openBook,
                     onDismissDownloadedBanner = vm::dismissDownloadedWebBanner,

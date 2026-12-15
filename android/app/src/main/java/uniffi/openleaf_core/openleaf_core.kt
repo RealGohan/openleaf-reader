@@ -776,6 +776,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -825,7 +833,13 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_list_library(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_list_web_sites(
 ): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_pack_comic_cbz(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_read_cbz_page(
+): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_read_chapter(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_read_epub_image(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_record_reading_session(
 ): Short
@@ -842,6 +856,8 @@ fun uniffi_openleaf_core_checksum_method_openleafengine_save_extension(
 fun uniffi_openleaf_core_checksum_method_openleafengine_save_web_site(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_search_online(
+): Short
+fun uniffi_openleaf_core_checksum_method_openleafengine_set_comic_direction(
 ): Short
 fun uniffi_openleaf_core_checksum_method_openleafengine_set_extension_enabled(
 ): Short
@@ -942,7 +958,13 @@ fun uniffi_openleaf_core_fn_method_openleafengine_list_library(`ptr`: Pointer,un
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_list_web_sites(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_pack_comic_cbz(`ptr`: Pointer,`title`: RustBuffer.ByValue,`sourceLabel`: RustBuffer.ByValue,`imagePaths`: RustBuffer.ByValue,`coverUrl`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_read_cbz_page(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`pageIndex`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_read_chapter(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`chapterIndex`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_read_epub_image(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`entryPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_record_reading_session(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`seconds`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -959,6 +981,8 @@ fun uniffi_openleaf_core_fn_method_openleafengine_save_extension(`ptr`: Pointer,
 fun uniffi_openleaf_core_fn_method_openleafengine_save_web_site(`ptr`: Pointer,`site`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_search_online(`ptr`: Pointer,`query`: RustBuffer.ByValue,`sources`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_openleaf_core_fn_method_openleafengine_set_comic_direction(`ptr`: Pointer,`bookId`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_openleaf_core_fn_method_openleafengine_set_extension_enabled(`ptr`: Pointer,`extensionId`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1115,7 +1139,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_export_extension_json() != 12339.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_chapters() != 53409.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_chapters() != 12059.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_get_preferences() != 15693.toShort()) {
@@ -1127,7 +1151,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_extensions_json() != 15263.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_local_book() != 16523.toShort()) {
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_import_local_book() != 9306.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_install_extensions_from_url() != 26706.toShort()) {
@@ -1145,7 +1169,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_list_web_sites() != 26709.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_pack_comic_cbz() != 45496.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_cbz_page() != 60535.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_chapter() != 51079.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_read_epub_image() != 35682.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_record_reading_session() != 44711.toShort()) {
@@ -1170,6 +1203,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_search_online() != 39286.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_openleaf_core_checksum_method_openleafengine_set_comic_direction() != 51173.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_openleaf_core_checksum_method_openleafengine_set_extension_enabled() != 26170.toShort()) {
@@ -1525,6 +1561,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a Pointer/Arc<T>
 // to the live Rust struct on the other side of the FFI.
@@ -1666,7 +1721,7 @@ public interface OpenLeafEngineInterface {
     fun `exportExtensionJson`(`extensionId`: kotlin.String): kotlin.String
     
     /**
-     * Lists chapters (TOC) for an EPUB or TXT book.
+     * Lists chapters (TOC) for an EPUB/TXT book or page entries for a PDF/CBZ book.
      */
     fun `getChapters`(`bookId`: kotlin.String): List<ChapterSummary>
     
@@ -1686,7 +1741,7 @@ public interface OpenLeafEngineInterface {
     fun `importExtensionsJson`(`jsonText`: kotlin.String): List<LibraryExtension>
     
     /**
-     * Copies a user-selected local EPUB, PDF, or TXT file into app storage and indexes it.
+     * Copies a user-selected local EPUB, CBZ, PDF, or TXT file into app storage and indexes it.
      */
     fun `importLocalBook`(`sourcePath`: kotlin.String, `displayName`: kotlin.String?): LibraryBook
     
@@ -1716,9 +1771,24 @@ public interface OpenLeafEngineInterface {
     fun `listWebSites`(): List<WebSite>
     
     /**
+     * Packs ordered local image files (e.g. captured from a webcomic chapter) into a `.cbz` book.
+     */
+    fun `packComicCbz`(`title`: kotlin.String, `sourceLabel`: kotlin.String, `imagePaths`: List<kotlin.String>, `coverUrl`: kotlin.String?, `direction`: ComicDirection): LibraryBook
+    
+    /**
+     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` comic or manga archive.
+     */
+    fun `readCbzPage`(`bookId`: kotlin.String, `pageIndex`: kotlin.UInt): kotlin.ByteArray
+    
+    /**
      * Extracts semantic blocks for a single chapter of an EPUB or TXT book.
      */
     fun `readChapter`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt): ChapterContent
+    
+    /**
+     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` archive.
+     */
+    fun `readEpubImage`(`bookId`: kotlin.String, `entryPath`: kotlin.String): kotlin.ByteArray
     
     /**
      * Records active reading duration (seconds) for today and updates streaks.
@@ -1759,6 +1829,11 @@ public interface OpenLeafEngineInterface {
      * Searches selected open-access online libraries and enabled extensions in parallel.
      */
     fun `searchOnline`(`query`: kotlin.String, `sources`: List<CatalogSource>): List<CatalogBook>
+    
+    /**
+     * Updates comic/manga reading direction (`Ltr`, `Rtl`, or `Webtoon`) for a library item.
+     */
+    fun `setComicDirection`(`bookId`: kotlin.String, `direction`: ComicDirection): LibraryBook
     
     /**
      * Enables or disables an installed library extension.
@@ -1993,7 +2068,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Lists chapters (TOC) for an EPUB or TXT book.
+     * Lists chapters (TOC) for an EPUB/TXT book or page entries for a PDF/CBZ book.
      */
     @Throws(OpenLeafException::class)override fun `getChapters`(`bookId`: kotlin.String): List<ChapterSummary> {
             return FfiConverterSequenceTypeChapterSummary.lift(
@@ -2057,7 +2132,7 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
-     * Copies a user-selected local EPUB, PDF, or TXT file into app storage and indexes it.
+     * Copies a user-selected local EPUB, CBZ, PDF, or TXT file into app storage and indexes it.
      */
     @Throws(OpenLeafException::class)override fun `importLocalBook`(`sourcePath`: kotlin.String, `displayName`: kotlin.String?): LibraryBook {
             return FfiConverterTypeLibraryBook.lift(
@@ -2153,6 +2228,38 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
 
     
     /**
+     * Packs ordered local image files (e.g. captured from a webcomic chapter) into a `.cbz` book.
+     */
+    @Throws(OpenLeafException::class)override fun `packComicCbz`(`title`: kotlin.String, `sourceLabel`: kotlin.String, `imagePaths`: List<kotlin.String>, `coverUrl`: kotlin.String?, `direction`: ComicDirection): LibraryBook {
+            return FfiConverterTypeLibraryBook.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_pack_comic_cbz(
+        it, FfiConverterString.lower(`title`),FfiConverterString.lower(`sourceLabel`),FfiConverterSequenceString.lower(`imagePaths`),FfiConverterOptionalString.lower(`coverUrl`),FfiConverterTypeComicDirection.lower(`direction`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reads raw image bytes for a single page (`0`-based) of a `.cbz` comic or manga archive.
+     */
+    @Throws(OpenLeafException::class)override fun `readCbzPage`(`bookId`: kotlin.String, `pageIndex`: kotlin.UInt): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_read_cbz_page(
+        it, FfiConverterString.lower(`bookId`),FfiConverterUInt.lower(`pageIndex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Extracts semantic blocks for a single chapter of an EPUB or TXT book.
      */
     @Throws(OpenLeafException::class)override fun `readChapter`(`bookId`: kotlin.String, `chapterIndex`: kotlin.UInt): ChapterContent {
@@ -2161,6 +2268,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
     uniffiRustCallWithError(OpenLeafException) { _status ->
     UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_read_chapter(
         it, FfiConverterString.lower(`bookId`),FfiConverterUInt.lower(`chapterIndex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reads raw image bytes for an embedded illustration or comic page inside an `.epub` archive.
+     */
+    @Throws(OpenLeafException::class)override fun `readEpubImage`(`bookId`: kotlin.String, `entryPath`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_read_epub_image(
+        it, FfiConverterString.lower(`bookId`),FfiConverterString.lower(`entryPath`),_status)
 }
     }
     )
@@ -2285,6 +2408,22 @@ open class OpenLeafEngine: Disposable, AutoCloseable, OpenLeafEngineInterface
     uniffiRustCallWithError(OpenLeafException) { _status ->
     UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_search_online(
         it, FfiConverterString.lower(`query`),FfiConverterSequenceTypeCatalogSource.lower(`sources`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Updates comic/manga reading direction (`Ltr`, `Rtl`, or `Webtoon`) for a library item.
+     */
+    @Throws(OpenLeafException::class)override fun `setComicDirection`(`bookId`: kotlin.String, `direction`: ComicDirection): LibraryBook {
+            return FfiConverterTypeLibraryBook.lift(
+    callWithPointer {
+    uniffiRustCallWithError(OpenLeafException) { _status ->
+    UniffiLib.INSTANCE.uniffi_openleaf_core_fn_method_openleafengine_set_comic_direction(
+        it, FfiConverterString.lower(`bookId`),FfiConverterTypeComicDirection.lower(`direction`),_status)
 }
     }
     )
@@ -2791,7 +2930,8 @@ data class LibraryBook (
     var `addedAtEpochSec`: kotlin.Long, 
     var `lastReadEpochSec`: kotlin.Long?, 
     var `totalReadingSeconds`: kotlin.ULong, 
-    var `isFinished`: kotlin.Boolean
+    var `isFinished`: kotlin.Boolean, 
+    var `comicDirection`: ComicDirection
 ) {
     
     companion object
@@ -2818,6 +2958,7 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterOptionalLong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypeComicDirection.read(buf),
         )
     }
 
@@ -2836,7 +2977,8 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterLong.allocationSize(value.`addedAtEpochSec`) +
             FfiConverterOptionalLong.allocationSize(value.`lastReadEpochSec`) +
             FfiConverterULong.allocationSize(value.`totalReadingSeconds`) +
-            FfiConverterBoolean.allocationSize(value.`isFinished`)
+            FfiConverterBoolean.allocationSize(value.`isFinished`) +
+            FfiConverterTypeComicDirection.allocationSize(value.`comicDirection`)
     )
 
     override fun write(value: LibraryBook, buf: ByteBuffer) {
@@ -2855,6 +2997,7 @@ public object FfiConverterTypeLibraryBook: FfiConverterRustBuffer<LibraryBook> {
             FfiConverterOptionalLong.write(value.`lastReadEpochSec`, buf)
             FfiConverterULong.write(value.`totalReadingSeconds`, buf)
             FfiConverterBoolean.write(value.`isFinished`, buf)
+            FfiConverterTypeComicDirection.write(value.`comicDirection`, buf)
     }
 }
 
@@ -3173,7 +3316,8 @@ enum class BlockKind {
     HEADING2,
     PARAGRAPH,
     QUOTE,
-    SEPARATOR;
+    SEPARATOR,
+    IMAGE;
     companion object
 }
 
@@ -3207,7 +3351,8 @@ enum class BookFormat {
     
     EPUB,
     PDF,
-    TXT;
+    TXT,
+    CBZ;
     companion object
 }
 
@@ -3262,6 +3407,49 @@ public object FfiConverterTypeCatalogSource: FfiConverterRustBuffer<CatalogSourc
     override fun allocationSize(value: CatalogSource) = 4UL
 
     override fun write(value: CatalogSource, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Page reading mode for comic books and manga archives.
+ */
+
+enum class ComicDirection {
+    
+    /**
+     * Standard left-to-right comic pagination.
+     */
+    LTR,
+    /**
+     * Right-to-left manga pagination.
+     */
+    RTL,
+    /**
+     * Continuous vertical webtoon scroll strip.
+     */
+    WEBTOON;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeComicDirection: FfiConverterRustBuffer<ComicDirection> {
+    override fun read(buf: ByteBuffer) = try {
+        ComicDirection.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ComicDirection) = 4UL
+
+    override fun write(value: ComicDirection, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }

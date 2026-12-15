@@ -11,11 +11,16 @@ import androidx.lifecycle.viewModelScope
 import com.openleaf.reader.web.WebSiteDomSearcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import uniffi.openleaf_core.BookFormat
 import uniffi.openleaf_core.Bookmark
@@ -24,6 +29,7 @@ import uniffi.openleaf_core.CatalogBook
 import uniffi.openleaf_core.CatalogSource
 import uniffi.openleaf_core.ChapterContent
 import uniffi.openleaf_core.ChapterSummary
+import uniffi.openleaf_core.ComicDirection
 import uniffi.openleaf_core.ExtensionKind
 import uniffi.openleaf_core.ExtensionTestResult
 import uniffi.openleaf_core.LibraryBook
@@ -36,6 +42,7 @@ import uniffi.openleaf_core.WebSite
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.ZipFile
 
 enum class MainTab { Library, Discover, Web, Extensions, Stats }
 
@@ -399,10 +406,11 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openBook(book: LibraryBook) {
         viewModelScope.launch {
+            val isReflowText = book.format != BookFormat.PDF && book.format != BookFormat.CBZ
             _state.update {
                 it.copy(
                     activeBook = book,
-                    isLoadingChapter = book.format != BookFormat.PDF,
+                    isLoadingChapter = isReflowText,
                     activeChapter = null,
                     errorMessage = null,
                 )
@@ -411,14 +419,22 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.IO) {
                     val toc = engine.getChapters(book.id)
                     val bookmarks = engine.listBookmarks(book.id)
-                    val chapter = if (book.format != BookFormat.PDF) {
+                    val chapter = if (isReflowText) {
                         engine.readChapter(book.id, book.currentChapter)
                     } else null
                     Triple(toc, bookmarks, chapter)
                 }
             }.onSuccess { (toc, bookmarks, chapter) ->
-                _state.update {
-                    it.copy(
+                _state.update { s ->
+                    val currentActive = s.activeBook
+                    s.copy(
+                        activeBook = currentActive?.let {
+                            if (it.format == BookFormat.CBZ && toc.isNotEmpty()) {
+                                it.copy(totalChapters = toc.size.toUInt())
+                            } else {
+                                it
+                            }
+                        },
                         activeChaptersToc = toc,
                         activeBookmarks = bookmarks,
                         activeChapter = chapter,
@@ -431,6 +447,33 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                         activeBook = null,
                         isLoadingChapter = false,
                         errorMessage = e.message ?: "Failed to open book",
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun loadCbzPage(bookId: String, pageIndex: UInt): ByteArray = withContext(Dispatchers.IO) {
+        engine.readCbzPage(bookId, pageIndex)
+    }
+
+    suspend fun loadEpubImage(bookId: String, entryPath: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching { engine.readEpubImage(bookId, entryPath) }.getOrNull()
+    }
+
+    fun setComicDirection(bookId: String, direction: ComicDirection) {
+        _state.update { s ->
+            val updated = s.activeBook?.takeIf { it.id == bookId }?.copy(comicDirection = direction)
+            s.copy(activeBook = updated ?: s.activeBook)
+        }
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { engine.setComicDirection(bookId, direction) }
+            }.onSuccess { saved ->
+                _state.update { s ->
+                    s.copy(
+                        activeBook = if (s.activeBook?.id == saved.id) saved else s.activeBook,
+                        libraryBooks = s.libraryBooks.map { if (it.id == saved.id) saved else it },
                     )
                 }
             }
@@ -904,7 +947,8 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
                     disposition = respDisp ?: contentDisposition,
                     mimeType = respMime ?: mimeType,
                     magicHeader = header.copyOf(readLen),
-                ) ?: error("The downloaded file is not a supported EPUB, PDF, or TXT book.")
+                    downloadedFile = tempFile,
+                ) ?: error("The downloaded file is not a supported EPUB, CBZ, PDF, or TXT book.")
 
                 val guessed = URLUtil.guessFileName(
                     currentUrl,
@@ -920,6 +964,127 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         } finally {
             tempFile.delete()
         }
+    }
+
+    fun packWebImagesToComic(
+        context: Context,
+        title: String,
+        pageUrl: String,
+        imageUrls: List<String>,
+        userAgent: String?,
+        referer: String?,
+    ) {
+        if (imageUrls.isEmpty()) {
+            _state.update {
+                it.copy(
+                    errorMessage = "No large comic/manga panel images detected on this page yet — scroll to load panels first.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isDownloadingFromWeb = true,
+                    lastDownloadedWebBook = null,
+                    errorMessage = null,
+                )
+            }
+            runCatching {
+                val packDir = File(context.cacheDir, "comic_pack_${System.currentTimeMillis()}").apply {
+                    mkdirs()
+                }
+                try {
+                    val savedPaths = withContext(Dispatchers.IO) {
+                        val sem = Semaphore(4)
+                        coroutineScope {
+                            imageUrls.mapIndexed { idx, imgUrl ->
+                                async {
+                                    sem.withPermit {
+                                        downloadComicPanelImage(
+                                            url = imgUrl,
+                                            destFile = File(packDir, "panel_%04d.img".format(idx + 1)),
+                                            userAgent = userAgent,
+                                            referer = referer ?: pageUrl,
+                                        )
+                                    }
+                                }
+                            }.awaitAll().filterNotNull()
+                        }
+                    }
+                    if (savedPaths.isEmpty()) {
+                        error("Failed to download comic panel images from this page")
+                    }
+                    val host = runCatching { Uri.parse(pageUrl).host }.getOrNull().orEmpty().ifBlank { "Web Comic" }
+                    val lowTitle = (title + " " + pageUrl).lowercase()
+                    val dir = when {
+                        lowTitle.contains("webtoon") || lowTitle.contains("manhwa") -> ComicDirection.WEBTOON
+                        lowTitle.contains("manga") -> ComicDirection.RTL
+                        else -> ComicDirection.WEBTOON
+                    }
+                    withContext(Dispatchers.IO) {
+                        engine.packComicCbz(
+                            title = title,
+                            sourceLabel = host,
+                            imagePaths = savedPaths,
+                            coverUrl = null,
+                            direction = dir,
+                        )
+                    }
+                } finally {
+                    packDir.deleteRecursively()
+                }
+            }.onSuccess { imported ->
+                refreshAll()
+                _state.update {
+                    it.copy(
+                        isDownloadingFromWeb = false,
+                        lastDownloadedWebBook = imported,
+                        statusMessage = "Packed ${imported.totalChapters} panels into \"${imported.title}\"",
+                    )
+                }
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        isDownloadingFromWeb = false,
+                        errorMessage = e.message ?: "Failed packing comic images",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun downloadComicPanelImage(
+        url: String,
+        destFile: File,
+        userAgent: String?,
+        referer: String?,
+    ): String? {
+        return runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 18_000
+                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: "Mozilla/5.0 (Android)")
+                CookieManager.getInstance().getCookie(url)?.let { setRequestProperty("Cookie", it) }
+                if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+            }
+            try {
+                if (conn.responseCode !in 200..299) return null
+                val ct = conn.contentType?.lowercase().orEmpty()
+                if (ct.contains("text/html")) return null
+                conn.inputStream.use { input ->
+                    destFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (destFile.length() < 2048L) {
+                    destFile.delete()
+                    return null
+                }
+                destFile.absolutePath
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
     }
 
     fun dismissDownloadedWebBanner() {
@@ -1095,6 +1260,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         disposition: String?,
         mimeType: String?,
         magicHeader: ByteArray,
+        downloadedFile: File? = null,
     ): String? {
         val headerStr = String(magicHeader, Charsets.ISO_8859_1)
         if (headerStr.startsWith("%PDF-")) return "pdf"
@@ -1106,18 +1272,39 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
         val lowerName = (disposition ?: "").lowercase()
         val cleanUrl = rawUrl.substringBefore('#').substringBefore('?').lowercase()
+        val isZipMagic = magicHeader.size >= 4 &&
+            magicHeader[0] == 0x50.toByte() &&
+            magicHeader[1] == 0x4B.toByte() &&
+            magicHeader[2] == 0x03.toByte() &&
+            magicHeader[3] == 0x04.toByte()
         return when {
+            lowerMime.contains("cbz") ||
+                lowerMime.contains("comicbook") ||
+                lowerName.contains(".cbz") ||
+                cleanUrl.endsWith(".cbz") -> "cbz"
             lowerMime.contains("epub") || lowerName.contains(".epub") || cleanUrl.endsWith(".epub") -> "epub"
             lowerMime.contains("pdf") || lowerName.contains(".pdf") || cleanUrl.endsWith(".pdf") -> "pdf"
-            magicHeader.size >= 4 &&
-                magicHeader[0] == 0x50.toByte() &&
-                magicHeader[1] == 0x4B.toByte() &&
-                magicHeader[2] == 0x03.toByte() &&
-                magicHeader[3] == 0x04.toByte() -> "epub"
+            isZipMagic -> {
+                if (downloadedFile != null && looksLikeCbzArchive(downloadedFile)) "cbz" else "epub"
+            }
             lowerMime.startsWith("text/plain") || lowerName.contains(".txt") || cleanUrl.endsWith(".txt") -> "txt"
             else -> null
         }
     }
+
+    private fun looksLikeCbzArchive(file: File): Boolean = runCatching {
+        ZipFile(file).use { zip ->
+            if (zip.getEntry("META-INF/container.xml") != null) return false
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val n = entries.nextElement().name.lowercase()
+                if (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp")) {
+                    return true
+                }
+            }
+            false
+        }
+    }.getOrDefault(false)
 
     fun updatePreferences(transform: (ReaderPreferences) -> ReaderPreferences) {
         val next = transform(_state.value.preferences)

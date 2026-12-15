@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
 import uniffi.openleaf_core.LibraryBook
 import uniffi.openleaf_core.WebSite
 
@@ -92,6 +94,7 @@ fun WebBrowserScreen(
     onSaveSite: (WebSite) -> Unit,
     onDeleteSite: (String) -> Unit,
     onDownloadDetected: (url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, referer: String?) -> Unit,
+    onPackWebComic: (title: String, pageUrl: String, imageUrls: List<String>, userAgent: String?, referer: String?) -> Unit,
     onReadBook: (LibraryBook) -> Unit,
     onDismissDownloadedBanner: () -> Unit,
     modifier: Modifier = Modifier,
@@ -227,6 +230,59 @@ fun WebBrowserScreen(
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val wv = webViewHolder.value ?: return@IconButton
+                                    val liveUrl = wv.url ?: activeUrl
+                                    val ua = wv.settings.userAgentString
+                                    val fallbackTitle = currentPageTitle.ifBlank { Uri.parse(liveUrl).host ?: "Web Comic" }
+                                    val extractJs = """
+                                        (function() {
+                                          var urls = [];
+                                          var seen = new Set();
+                                          var imgs = document.querySelectorAll('img');
+                                          for (var i = 0; i < imgs.length; i++) {
+                                            var img = imgs[i];
+                                            var raw = img.currentSrc || img.getAttribute('src') || img.getAttribute('data-src') || img.getAttribute('data-original') || img.getAttribute('data-lazy-src') || '';
+                                            if (!raw || raw.indexOf('data:') === 0) continue;
+                                            var abs = '';
+                                            try { abs = new URL(raw, location.href).href; } catch(e) { continue; }
+                                            if (!/^https?:/i.test(abs)) continue;
+                                            var low = abs.toLowerCase();
+                                            if (low.includes('favicon') || low.includes('avatar') || low.includes('emoji') || low.endsWith('.svg')) continue;
+                                            var rect = img.getBoundingClientRect();
+                                            var natW = img.naturalWidth || 0;
+                                            var natH = img.naturalHeight || 0;
+                                            var looksLikePanel = (natW >= 260 && natH >= 180) || (rect.width >= 240 && rect.height >= 180);
+                                            if (!looksLikePanel) continue;
+                                            if (seen.has(abs)) continue;
+                                            seen.add(abs);
+                                            urls.push(abs);
+                                            if (urls.length >= 200) break;
+                                          }
+                                          return JSON.stringify({ title: document.title || '', urls: urls });
+                                        })();
+                                    """.trimIndent()
+                                    wv.evaluateJavascript(extractJs) { rawResult ->
+                                        val parsed = runCatching {
+                                            val unquoted = JSONObject("{\"v\":$rawResult}").optString("v", rawResult)
+                                            JSONObject(unquoted)
+                                        }.getOrNull()
+                                        val title = parsed?.optString("title")?.takeIf { it.isNotBlank() } ?: fallbackTitle
+                                        val arr = parsed?.optJSONArray("urls")
+                                        val urls = mutableListOf<String>()
+                                        if (arr != null) {
+                                            for (i in 0 until arr.length()) {
+                                                arr.optString(i).takeIf { it.isNotBlank() }?.let { urls += it }
+                                            }
+                                        }
+                                        onPackWebComic(title, liveUrl, urls, ua, liveUrl)
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(Icons.Default.CollectionsBookmark, contentDescription = "Save Comic Panels (.cbz)")
+                            }
                             IconButton(
                                 onClick = {
                                     val liveUrl = webViewHolder.value?.url ?: activeUrl
@@ -428,8 +484,11 @@ fun WebBrowserScreen(
                                 val isLikelyBook = isDirectBookFileUrl(url) ||
                                     guessed.endsWith(".epub", ignoreCase = true) ||
                                     guessed.endsWith(".pdf", ignoreCase = true) ||
+                                    guessed.endsWith(".cbz", ignoreCase = true) ||
                                     guessed.endsWith(".txt", ignoreCase = true) ||
                                     lowerMime.contains("epub") ||
+                                    lowerMime.contains("cbz") ||
+                                    lowerMime.contains("comicbook") ||
                                     lowerMime.contains("pdf") ||
                                     lowerMime.contains("octet-stream") ||
                                     lowerMime.startsWith("text/plain") ||
@@ -517,7 +576,7 @@ private fun SavedWebSitesHome(
                         ),
                     )
                     Text(
-                        text = "Browse any book website directly; tapping an EPUB, PDF, or TXT download imports it straight into your library.",
+                        text = "Browse any book, manga, or comic website directly; tap EPUB, CBZ, PDF, or TXT downloads or pack comic strip pages into a CBZ.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -707,6 +766,7 @@ private fun isDirectBookFileUrl(url: String): Boolean {
     if (clean.endsWith(".html") || clean.endsWith(".htm")) return false
     return clean.endsWith(".epub") ||
         clean.endsWith(".pdf") ||
+        clean.endsWith(".cbz") ||
         clean.endsWith(".txt") ||
         Regex(".*/pdf/[^/]+$").matches(clean)
 }

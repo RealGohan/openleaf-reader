@@ -335,7 +335,8 @@ pub fn browse_builtin_catalog(
             }
         }
         CatalogSource::InternetArchive => {
-            let default_url = "https://archive.org/advancedsearch.php?q=mediatype%3Atexts+AND+(format%3AEPUB+OR+format%3A%22Text+PDF%22)+AND+NOT+access-restricted-item%3Atrue&fl[]=identifier,title,creator,description,language,subject,downloads&sort[]=downloads+desc&rows=25&page=1&output=json";
+            let comics_url = "https://archive.org/advancedsearch.php?q=mediatype%3Atexts+AND+format%3A%22Comic+Book+ZIP%22+AND+NOT+access-restricted-item%3Atrue&fl[]=identifier,title,creator,description,language,subject,downloads,format&sort[]=downloads+desc&rows=25&page=1&output=json";
+            let default_url = "https://archive.org/advancedsearch.php?q=mediatype%3Atexts+AND+(format%3AEPUB+OR+format%3A%22Text+PDF%22+OR+format%3A%22Comic+Book+ZIP%22)+AND+NOT+access-restricted-item%3Atrue&fl[]=identifier,title,creator,description,language,subject,downloads,format&sort[]=downloads+desc&rows=25&page=1&output=json";
             let url = requested.unwrap_or(default_url);
             let body = fetch_text_with_auth(&agent, url, None)?;
             let books = parse_internet_archive_json(&body)?;
@@ -344,11 +345,27 @@ pub fn browse_builtin_catalog(
             } else {
                 None
             };
+            let shelves = if requested.is_none() {
+                vec![
+                    BrowseShelfLink {
+                        title: "Comics & Manga (CBZ)".to_string(),
+                        url: comics_url.to_string(),
+                        subtitle: Some("Public-domain comic archives playable in OpenLeaf Comic Reader".to_string()),
+                    },
+                    BrowseShelfLink {
+                        title: "All Books (EPUB, PDF & Comics)".to_string(),
+                        url: default_url.to_string(),
+                        subtitle: Some("Most downloaded open-access texts on Archive.org".to_string()),
+                    },
+                ]
+            } else {
+                Vec::new()
+            };
             BrowseCatalogPage {
                 source_title: source.display_name().to_string(),
                 current_url: url.to_string(),
                 next_page_url,
-                shelves: Vec::new(),
+                shelves,
                 books,
             }
         }
@@ -471,7 +488,7 @@ pub fn download_catalog_book(
     }
 
     Err(last_err.unwrap_or_else(|| OpenLeafError::NoDownloadableFormat {
-        detail: format!("No downloadable EPUB, PDF, or TXT found for '{}'", book.title),
+        detail: format!("No downloadable EPUB, CBZ, PDF, or TXT found for '{}'", book.title),
     }))
 }
 
@@ -496,7 +513,7 @@ fn try_download_candidate(
     let content_type = resp.content_type().to_ascii_lowercase();
     if content_type.contains("text/html") {
         return Err(OpenLeafError::NoDownloadableFormat {
-            detail: "This source returned a webpage instead of a direct EPUB/PDF file — open it in the Web tab to download manually.".to_string(),
+            detail: "This source returned a webpage instead of a direct EPUB/PDF/CBZ file — open it in the Web tab to download manually.".to_string(),
         });
     }
 
@@ -512,14 +529,31 @@ fn try_download_candidate(
     if prefix_lower.starts_with("<!doc") || prefix_lower.starts_with("<html") {
         let _ = std::fs::remove_file(&tmp_path);
         return Err(OpenLeafError::NoDownloadableFormat {
-            detail: "This link served an HTML page instead of an EPUB/PDF — open it in the Web tab instead.".to_string(),
+            detail: "This link served an HTML page instead of an EPUB/PDF/CBZ — open it in the Web tab instead.".to_string(),
         });
     }
 
+    let lower_url = resolved_url.to_ascii_lowercase();
     let final_format = if n >= 5 && &header[..5] == b"%PDF-" {
         BookFormat::Pdf
-    } else if n >= 4 && &header[..4] == b"PK\x03\x04" && resolved_format == BookFormat::Pdf {
-        BookFormat::Epub
+    } else if n >= 4 && &header[..4] == b"PK\x03\x04" {
+        if resolved_format == BookFormat::Cbz
+            || lower_url.contains(".cbz")
+            || content_type.contains("cbz")
+            || content_type.contains("comicbook")
+        {
+            BookFormat::Cbz
+        } else if resolved_format == BookFormat::Pdf {
+            if crate::cbz::list_cbz_pages(&tmp_path).is_ok()
+                && crate::epub::parse_epub_metadata(&tmp_path).is_err()
+            {
+                BookFormat::Cbz
+            } else {
+                BookFormat::Epub
+            }
+        } else {
+            resolved_format
+        }
     } else {
         resolved_format
     };
@@ -562,10 +596,15 @@ fn resolve_ia_download(
     let json_text = fetch_text_with_auth(agent, &meta_url, None)?;
     let parsed: IaFilesResponse = serde_json::from_str(&json_text)?;
 
+    let mut cbz_candidate: Option<String> = None;
     let mut pdf_candidate: Option<String> = None;
     for file in parsed.result {
         let lower = file.name.to_ascii_lowercase();
         if lower.contains("_encrypted") || lower.ends_with(".acsm") {
+            continue;
+        }
+        if lower.ends_with(".cbz") && cbz_candidate.is_none() {
+            cbz_candidate = Some(file.name);
             continue;
         }
         if lower.ends_with(".epub") {
@@ -580,6 +619,14 @@ fn resolve_ia_download(
         }
     }
 
+    if let Some(cbz_name) = cbz_candidate {
+        let encoded = urlencoding::encode(&cbz_name);
+        return Ok((
+            format!("https://archive.org/download/{ia_id}/{encoded}"),
+            BookFormat::Cbz,
+        ));
+    }
+
     if let Some(pdf_name) = pdf_candidate {
         let encoded = urlencoding::encode(&pdf_name);
         return Ok((
@@ -589,7 +636,7 @@ fn resolve_ia_download(
     }
 
     Err(OpenLeafError::NoDownloadableFormat {
-        detail: format!("Internet Archive item '{ia_id}' has no unencrypted EPUB or PDF file"),
+        detail: format!("Internet Archive item '{ia_id}' has no unencrypted CBZ, EPUB, or PDF file"),
     })
 }
 
@@ -613,20 +660,20 @@ fn search_internet_archive(agent: &ureq::Agent, query: &str) -> Result<Vec<Catal
     let safe_q = query.replace(['"', '(', ')'], " ");
     let safe_q = safe_q.trim();
     let strict_eng_q = format!(
-        "(title:({safe_q}) OR creator:({safe_q})) AND mediatype:texts AND (format:EPUB OR format:\"Text PDF\") AND NOT access-restricted-item:true AND (language:English OR language:eng)"
+        "(title:({safe_q}) OR creator:({safe_q})) AND mediatype:texts AND (format:EPUB OR format:\"Text PDF\" OR format:\"Comic Book ZIP\") AND NOT access-restricted-item:true AND (language:English OR language:eng)"
     );
     let url = format!(
-        "https://archive.org/advancedsearch.php?q={}&fl[]=identifier,title,creator,description,language,subject,downloads&sort[]=downloads+desc&rows=20&page=1&output=json",
+        "https://archive.org/advancedsearch.php?q={}&fl[]=identifier,title,creator,description,language,subject,downloads,format&sort[]=downloads+desc&rows=20&page=1&output=json",
         urlencoding::encode(&strict_eng_q)
     );
     let body = fetch_text_with_auth(agent, &url, None)?;
     let mut items = parse_internet_archive_json(&body)?;
     if items.len() < 3 {
         let broad_title_q = format!(
-            "(title:({safe_q}) OR creator:({safe_q})) AND mediatype:texts AND (format:EPUB OR format:\"Text PDF\") AND NOT access-restricted-item:true"
+            "(title:({safe_q}) OR creator:({safe_q})) AND mediatype:texts AND (format:EPUB OR format:\"Text PDF\" OR format:\"Comic Book ZIP\") AND NOT access-restricted-item:true"
         );
         let fallback_url = format!(
-            "https://archive.org/advancedsearch.php?q={}&fl[]=identifier,title,creator,description,language,subject,downloads&sort[]=downloads+desc&rows=15&page=1&output=json",
+            "https://archive.org/advancedsearch.php?q={}&fl[]=identifier,title,creator,description,language,subject,downloads,format&sort[]=downloads+desc&rows=15&page=1&output=json",
             urlencoding::encode(&broad_title_q)
         );
         if let Ok(fb_body) = fetch_text_with_auth(agent, &fallback_url, None) {
@@ -936,6 +983,23 @@ pub fn parse_internet_archive_json(body: &str) -> Result<Vec<CatalogBook>, OpenL
         .filter_map(|doc| {
             let title = doc.title?;
             let id = doc.identifier;
+            let formats: Vec<String> = doc.format.map(|f| f.into_vec()).unwrap_or_default();
+            let inferred_fmt = if formats
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case("Comic Book ZIP") || f.eq_ignore_ascii_case("CBZ"))
+                && !formats.iter().any(|f| f.eq_ignore_ascii_case("EPUB"))
+            {
+                BookFormat::Cbz
+            } else if formats
+                .iter()
+                .any(|f| f.eq_ignore_ascii_case("EPUB"))
+            {
+                BookFormat::Epub
+            } else if formats.iter().any(|f| f.to_ascii_lowercase().contains("pdf")) {
+                BookFormat::Pdf
+            } else {
+                BookFormat::Epub
+            };
             Some(CatalogBook {
                 id: format!("ia:{id}"),
                 source: CatalogSource::InternetArchive,
@@ -946,7 +1010,7 @@ pub fn parse_internet_archive_json(body: &str) -> Result<Vec<CatalogBook>, OpenL
                 cover_url: Some(format!("https://archive.org/services/img/{id}")),
                 download_url: None,
                 ia_candidates: vec![id],
-                format: BookFormat::Epub,
+                format: inferred_fmt,
                 language: doc
                     .language
                     .and_then(|l| l.into_vec().into_iter().next()),
@@ -997,6 +1061,7 @@ pub fn parse_opds_browse_page(
     let mut summary = String::new();
     let mut cover_url: Option<String> = None;
     let mut epub_url: Option<String> = None;
+    let mut cbz_url: Option<String> = None;
     let mut pdf_url: Option<String> = None;
     let mut txt_url: Option<String> = None;
     let mut nav_url: Option<String> = None;
@@ -1014,6 +1079,7 @@ pub fn parse_opds_browse_page(
                     summary.clear();
                     cover_url = None;
                     epub_url = None;
+                    cbz_url = None;
                     pdf_url = None;
                     txt_url = None;
                     nav_url = None;
@@ -1026,6 +1092,7 @@ pub fn parse_opds_browse_page(
                             base_url,
                             &mut cover_url,
                             &mut epub_url,
+                            &mut cbz_url,
                             &mut pdf_url,
                             &mut txt_url,
                             &mut nav_url,
@@ -1050,6 +1117,7 @@ pub fn parse_opds_browse_page(
                         base_url,
                         &mut cover_url,
                         &mut epub_url,
+                        &mut cbz_url,
                         &mut pdf_url,
                         &mut txt_url,
                         &mut nav_url,
@@ -1089,9 +1157,10 @@ pub fn parse_opds_browse_page(
                 } else if tag == b"entry" && in_entry {
                     in_entry = false;
                     let clean_title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-                    let chosen = epub_url
+                    let chosen = cbz_url
                         .take()
-                        .map(|u| (u, BookFormat::Epub))
+                        .map(|u| (u, BookFormat::Cbz))
+                        .or_else(|| epub_url.take().map(|u| (u, BookFormat::Epub)))
                         .or_else(|| pdf_url.take().map(|u| (u, BookFormat::Pdf)))
                         .or_else(|| txt_url.take().map(|u| (u, BookFormat::Txt)));
                     if let Some((download_url, format)) = chosen {
@@ -1163,6 +1232,7 @@ fn inspect_opds_link(
     base_url: &str,
     cover_url: &mut Option<String>,
     epub_url: &mut Option<String>,
+    cbz_url: &mut Option<String>,
     pdf_url: &mut Option<String>,
     txt_url: &mut Option<String>,
     nav_url: &mut Option<String>,
@@ -1189,7 +1259,15 @@ fn inspect_opds_link(
         || rel == "related"
         || rel.is_empty();
     let lower_href = href.to_ascii_lowercase();
-    if is_acq && (media_type.contains("epub+zip") || lower_href.ends_with(".epub")) {
+    if is_acq
+        && (media_type.contains("comicbook")
+            || media_type.contains("x-cbz")
+            || lower_href.ends_with(".cbz"))
+    {
+        if cbz_url.is_none() {
+            *cbz_url = Some(href);
+        }
+    } else if is_acq && (media_type.contains("epub+zip") || lower_href.ends_with(".epub")) {
         if epub_url.is_none() || href.contains(".epub.images") || href.contains(".epub3.images") {
             *epub_url = Some(href);
         }
@@ -1259,6 +1337,8 @@ struct IaDoc {
     language: Option<StringOrVec>,
     subject: Option<StringOrVec>,
     downloads: Option<u64>,
+    #[serde(default)]
+    format: Option<StringOrVec>,
 }
 
 #[derive(Deserialize)]
@@ -1495,5 +1575,34 @@ mod tests {
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].id, "gutenberg:1342");
         assert_eq!(ranked[0].ia_candidates, vec!["pride_ia"]);
+    }
+
+    #[test]
+    fn parses_cbz_opds_and_ia_comic_format() {
+        let opds_xml = r#"<?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>comic-1</id>
+            <title>Golden Age Issue #1</title>
+            <link rel="http://opds-spec.org/acquisition" type="application/vnd.comicbook+zip" href="https://example.org/issue1.cbz"/>
+          </entry>
+        </feed>"#;
+        let opds_books = parse_opds_feed(opds_xml, CatalogSource::Extension, "Comics", "https://example.org/").unwrap();
+        assert_eq!(opds_books.len(), 1);
+        assert_eq!(opds_books[0].format, BookFormat::Cbz);
+
+        let ia_json = r#"{
+          "response": {
+            "docs": [{
+              "identifier": "pepper_carrot_01",
+              "title": "Pepper & Carrot Vol 1",
+              "format": ["Comic Book ZIP", "DjVu"],
+              "downloads": 500
+            }]
+          }
+        }"#;
+        let ia_books = parse_internet_archive_json(ia_json).unwrap();
+        assert_eq!(ia_books.len(), 1);
+        assert_eq!(ia_books[0].format, BookFormat::Cbz);
     }
 }

@@ -328,6 +328,7 @@ object WebSiteDomSearcher {
                 var clean = href.split('#')[0].split('?')[0].toLowerCase();
                 var lowText = (text || '').toLowerCase();
                 var t = (typeAttr || '').toLowerCase();
+                if (clean.endsWith('.cbz') || t.includes('comicbook') || t.includes('x-cbz') || ((hasDl || clean.includes('download')) && lowText.includes('cbz'))) return 'CBZ';
                 if (clean.endsWith('.epub') || t.includes('epub+zip') || ((hasDl || clean.includes('download')) && lowText.includes('epub'))) return 'EPUB';
                 if (clean.endsWith('.pdf') || t.includes('application/pdf') || /\/pdf\/[^\/]+$/.test(clean) || ((hasDl || clean.includes('download')) && lowText.includes('pdf'))) return 'PDF';
                 if (clean.endsWith('.txt')) return 'TXT';
@@ -361,7 +362,7 @@ object WebSiteDomSearcher {
                 seenDirect.add(abs);
                 directBooks.push({
                   url: abs,
-                  title: (text && text.length > 2 && !/^(epub|pdf|txt|download)$/i.test(text)) ? text : (document.title || 'Book'),
+                  title: (text && text.length > 2 && !/^(epub|pdf|txt|cbz|download)$/i.test(text)) ? text : (document.title || 'Book'),
                   format: fmt,
                   coverUrl: findCover(a)
                 });
@@ -456,7 +457,8 @@ object WebSiteDomSearcher {
                 var typ = (a.getAttribute('type') || '').toLowerCase();
                 var hasDl = a.hasAttribute('download') || text.includes('download');
                 var fmt = null;
-                if (clean.endsWith('.epub') || typ.includes('epub+zip') || (hasDl && text.includes('epub'))) fmt = 'EPUB';
+                if (clean.endsWith('.cbz') || typ.includes('comicbook') || typ.includes('x-cbz') || (hasDl && text.includes('cbz'))) fmt = 'CBZ';
+                else if (clean.endsWith('.epub') || typ.includes('epub+zip') || (hasDl && text.includes('epub'))) fmt = 'EPUB';
                 else if (clean.endsWith('.pdf') || typ.includes('application/pdf') || (hasDl && text.includes('pdf'))) fmt = 'PDF';
                 else if (clean.endsWith('.txt')) fmt = 'TXT';
                 if (!fmt) continue;
@@ -464,7 +466,7 @@ object WebSiteDomSearcher {
                 out.push({ url: abs, title: pageTitle, format: fmt, coverUrl: cover });
               }
               out.sort(function(a, b) {
-                var rank = { EPUB: 0, PDF: 1, TXT: 2 };
+                var rank = { CBZ: 0, EPUB: 1, PDF: 2, TXT: 3 };
                 return (rank[a.format] || 9) - (rank[b.format] || 9);
               });
               return JSON.stringify({ books: out });
@@ -484,6 +486,7 @@ object WebSiteDomSearcher {
             val url = item.optString("url").takeIf { it.isNotBlank() } ?: continue
             val title = item.optString("title", "Book").ifBlank { "Book" }
             val fmt = when (item.optString("format").uppercase(Locale.ROOT)) {
+                "CBZ" -> BookFormat.CBZ
                 "PDF" -> BookFormat.PDF
                 "TXT" -> BookFormat.TXT
                 else -> BookFormat.EPUB

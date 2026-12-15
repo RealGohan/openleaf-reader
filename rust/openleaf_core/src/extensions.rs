@@ -76,6 +76,27 @@ pub fn default_web_sites() -> Vec<WebSite> {
             description: "Open-access peer-reviewed non-fiction & academic PDFs.".to_string(),
             added_at_epoch_sec: 9,
         },
+        WebSite {
+            id: "site_digital_comic_museum".to_string(),
+            name: "Digital Comic Museum".to_string(),
+            url: "https://digitalcomicmuseum.com".to_string(),
+            description: "Thousands of public-domain Golden Age comics (CBZ & PDF).".to_string(),
+            added_at_epoch_sec: 10,
+        },
+        WebSite {
+            id: "site_comic_book_plus".to_string(),
+            name: "Comic Book Plus".to_string(),
+            url: "https://comicbookplus.com".to_string(),
+            description: "Free public-domain comic books, manga strips & pulp magazines.".to_string(),
+            added_at_epoch_sec: 11,
+        },
+        WebSite {
+            id: "site_ia_comics".to_string(),
+            name: "Internet Archive Comics".to_string(),
+            url: "https://archive.org/details/comics".to_string(),
+            description: "Open comic book & manga archives in CBZ, EPUB & PDF.".to_string(),
+            added_at_epoch_sec: 12,
+        },
     ]
 }
 
@@ -692,7 +713,10 @@ fn extract_direct_links_from_doc(
         }
         let raw_title = clean_ws(&el.text().collect::<Vec<_>>().join(" "));
         let title = if raw_title.is_empty()
-            || matches!(raw_title.to_ascii_lowercase().as_str(), "epub" | "pdf" | "txt" | "download")
+            || matches!(
+                raw_title.to_ascii_lowercase().as_str(),
+                "epub" | "pdf" | "txt" | "cbz" | "download"
+            )
         {
             extract_clean_html_title(doc).unwrap_or_else(|| {
                 path_part
@@ -863,8 +887,9 @@ fn extract_book_from_detail_html(
     }
     direct.sort_by_key(|b| match b.format {
         BookFormat::Epub => 0,
-        BookFormat::Pdf => 1,
-        BookFormat::Txt => 2,
+        BookFormat::Cbz => 1,
+        BookFormat::Pdf => 2,
+        BookFormat::Txt => 3,
     });
     let mut chosen = direct.remove(0);
     if let Some(h1_title) = extract_detail_page_title(&doc) {
@@ -884,6 +909,14 @@ fn infer_format_from_element(el: &ElementRef<'_>, path_part: &str) -> Option<Boo
     let text = el.text().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
     let lower_path = path_part.to_ascii_lowercase();
 
+    if attrs_type.contains("comicbook")
+        || attrs_type.contains("x-cbz")
+        || attrs_type.contains("application/vnd.comicbook+zip")
+        || ((has_download || lower_path.contains("/download") || lower_path.contains("/get/"))
+            && (text.contains("cbz") || lower_path.ends_with("/cbz")))
+    {
+        return Some(BookFormat::Cbz);
+    }
     if attrs_type.contains("epub+zip")
         || ((has_download || lower_path.contains("/download") || lower_path.contains("/get/"))
             && (text.contains("epub") || lower_path.ends_with("/epub")))

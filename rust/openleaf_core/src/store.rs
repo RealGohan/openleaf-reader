@@ -1,7 +1,7 @@
 use crate::extensions::{default_extensions, default_web_sites, validate_extension, validate_web_site};
 use crate::models::{
-    Bookmark, DailyReadingDay, LibraryBook, LibraryExtension, OpenLeafError, ReaderPreferences,
-    ReadingStats, WebSite,
+    Bookmark, ComicDirection, DailyReadingDay, LibraryBook, LibraryExtension, OpenLeafError,
+    ReaderPreferences, ReadingStats, WebSite,
 };
 use chrono::{Duration, Local, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,8 @@ pub struct PersistedState {
     pub web_sites_seeded: bool,
     #[serde(default)]
     pub seeded_v2_sources: bool,
+    #[serde(default)]
+    pub seeded_v3_sources: bool,
     pub preferences: ReaderPreferences,
 }
 
@@ -30,6 +32,7 @@ pub struct PersistedState {
 pub struct LibraryStore {
     state_path: PathBuf,
     books_dir: PathBuf,
+    covers_dir: PathBuf,
     state: PersistedState,
 }
 
@@ -39,6 +42,8 @@ impl LibraryStore {
         fs::create_dir_all(data_dir)?;
         let books_dir = data_dir.join("books");
         fs::create_dir_all(&books_dir)?;
+        let covers_dir = data_dir.join("covers");
+        fs::create_dir_all(&covers_dir)?;
         let state_path = data_dir.join("library_state.json");
 
         let mut state: PersistedState = if state_path.exists() {
@@ -76,10 +81,24 @@ impl LibraryStore {
             state.seeded_v2_sources = true;
             migrated = state_path.exists();
         }
+        if !state.seeded_v3_sources {
+            for site in default_web_sites() {
+                if !state
+                    .web_sites
+                    .iter()
+                    .any(|s| s.id == site.id || s.url.eq_ignore_ascii_case(&site.url))
+                {
+                    state.web_sites.push(site);
+                }
+            }
+            state.seeded_v3_sources = true;
+            migrated = migrated || state_path.exists();
+        }
 
         let store = Self {
             state_path,
             books_dir,
+            covers_dir,
             state,
         };
         if migrated {
@@ -91,6 +110,11 @@ impl LibraryStore {
     /// Directory where downloaded or imported book files are stored.
     pub fn books_dir(&self) -> &Path {
         &self.books_dir
+    }
+
+    /// Directory where extracted local cover thumbnails are cached.
+    pub fn covers_dir(&self) -> &Path {
+        &self.covers_dir
     }
 
     /// Returns all books sorted by most recently read, then most recently added.
@@ -150,7 +174,35 @@ impl LibraryStore {
         if file_path.starts_with(&self.books_dir) && file_path.exists() {
             let _ = fs::remove_file(file_path);
         }
+        if let Some(cover) = &removed.cover_url {
+            let cover_path = Path::new(cover);
+            if cover_path.starts_with(&self.covers_dir) && cover_path.exists() {
+                let _ = fs::remove_file(cover_path);
+            }
+        }
         self.save()
+    }
+
+    /// Updates comic/manga reading direction (LTR, RTL, or Webtoon) for a book.
+    pub fn set_comic_direction(
+        &mut self,
+        book_id: &str,
+        direction: ComicDirection,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let updated = {
+            let book = self
+                .state
+                .books
+                .iter_mut()
+                .find(|b| b.id == book_id)
+                .ok_or_else(|| OpenLeafError::NotFound {
+                    detail: format!("Book not found: {book_id}"),
+                })?;
+            book.comic_direction = direction;
+            book.clone()
+        };
+        self.save()?;
+        Ok(updated)
     }
 
     /// Updates chapter/page reading position and recalculates percentage progress.
@@ -540,6 +592,7 @@ mod tests {
             last_read_epoch_sec: None,
             total_reading_seconds: 0,
             is_finished: false,
+            comic_direction: ComicDirection::Ltr,
         };
         store.upsert_book(book).unwrap();
 

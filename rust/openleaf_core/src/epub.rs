@@ -94,8 +94,10 @@ pub fn read_epub_chapter(path: &Path, chapter_index: u32) -> Result<ChapterConte
         detail: format!("Invalid EPUB zip archive: {e}"),
     })?;
 
-    let html = read_zip_text(&mut archive, &meta.spine_paths[idx])?;
-    let mut blocks = html_to_blocks(&html);
+    let chapter_path = &meta.spine_paths[idx];
+    let chapter_dir = parent_zip_dir(chapter_path);
+    let html = read_zip_text(&mut archive, chapter_path)?;
+    let mut blocks = html_to_blocks_with_base(&html, &chapter_dir);
     if blocks.is_empty() {
         blocks.push(ReaderBlock {
             kind: BlockKind::Heading2,
@@ -280,6 +282,109 @@ fn record_manifest_item(
     manifest.insert(id, full);
 }
 
+/// Reads raw bytes for an image resource inside an EPUB ZIP archive.
+pub fn read_epub_image(epub_path: &Path, entry_path: &str) -> Result<Vec<u8>, OpenLeafError> {
+    let file = File::open(epub_path)?;
+    let mut archive = ZipArchive::new(file).map_err(|e| OpenLeafError::Parse {
+        detail: format!("Invalid EPUB zip archive: {e}"),
+    })?;
+    read_zip_bytes(&mut archive, entry_path)
+}
+
+/// Extracts the cover image declared in an EPUB's OPF manifest to `dest_cover_path`.
+pub fn extract_epub_cover(epub_path: &Path, dest_cover_path: &Path) -> Result<bool, OpenLeafError> {
+    let file = File::open(epub_path)?;
+    let mut archive = ZipArchive::new(file).map_err(|e| OpenLeafError::Parse {
+        detail: format!("Invalid EPUB zip archive: {e}"),
+    })?;
+    let opf_path = locate_opf_path(&mut archive)?;
+    let opf_dir = parent_zip_dir(&opf_path);
+    let opf_xml = read_zip_text(&mut archive, &opf_path)?;
+    let Some(cover_entry) = find_epub_cover_path(&opf_xml, &opf_dir) else {
+        return Ok(false);
+    };
+    let Ok(bytes) = read_zip_bytes(&mut archive, &cover_entry) else {
+        return Ok(false);
+    };
+    if bytes.is_empty() {
+        return Ok(false);
+    }
+    if let Some(parent) = dest_cover_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(dest_cover_path, bytes)?;
+    Ok(true)
+}
+
+fn find_epub_cover_path(xml: &str, opf_dir: &str) -> Option<String> {
+    let mut reader = Reader::from_str(xml);
+    let mut buf = Vec::new();
+    let mut cover_meta_id: Option<String> = None;
+    let mut cover_prop_path: Option<String> = None;
+    let mut cover_name_path: Option<String> = None;
+    let mut first_raster_img: Option<String> = None;
+    let mut manifest_items: HashMap<String, (String, String)> = HashMap::new();
+
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                let tag = local_name(e.name().as_ref()).to_ascii_lowercase();
+                if tag.as_slice() == b"meta" {
+                    let name = attr_value(&e, b"name").unwrap_or_default().to_ascii_lowercase();
+                    if name == "cover" {
+                        if let Some(content) = attr_value(&e, b"content") {
+                            if !content.trim().is_empty() {
+                                cover_meta_id = Some(content.trim().to_string());
+                            }
+                        }
+                    }
+                } else if tag.as_slice() == b"item" {
+                    let id = attr_value(&e, b"id").unwrap_or_default();
+                    let href = attr_value(&e, b"href").unwrap_or_default();
+                    let props = attr_value(&e, b"properties").unwrap_or_default();
+                    let media_type = attr_value(&e, b"media-type").unwrap_or_default().to_ascii_lowercase();
+                    if !href.is_empty() {
+                        let full = resolve_zip_path(opf_dir, &href);
+                        let is_raster = media_type.starts_with("image/") && !media_type.contains("svg");
+                        if is_raster {
+                            if props.split_whitespace().any(|p| p == "cover-image") && cover_prop_path.is_none() {
+                                cover_prop_path = Some(full.clone());
+                            }
+                            if (id.to_ascii_lowercase().contains("cover") || href.to_ascii_lowercase().contains("cover"))
+                                && cover_name_path.is_none()
+                            {
+                                cover_name_path = Some(full.clone());
+                            }
+                            if first_raster_img.is_none() {
+                                first_raster_img = Some(full.clone());
+                            }
+                        }
+                        if !id.is_empty() {
+                            manifest_items.insert(id, (full, media_type));
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+
+    cover_prop_path
+        .or_else(|| {
+            cover_meta_id.and_then(|id| {
+                manifest_items
+                    .get(&id)
+                    .filter(|(_, mt)| mt.starts_with("image/") && !mt.contains("svg"))
+                    .map(|(p, _)| p.clone())
+            })
+        })
+        .or(cover_name_path)
+        .or(first_raster_img)
+}
+
 fn parse_nav_toc(xml: &str, nav_dir: &str, out: &mut HashMap<String, String>) {
     let mut reader = Reader::from_str(xml);
     let mut buf = Vec::new();
@@ -379,12 +484,19 @@ fn fallback_html_entries(archive: &mut ZipArchive<File>) -> Vec<String> {
 }
 
 /// Converts chapter XHTML/HTML into semantic `ReaderBlock`s while skipping style/script trees.
+/// Converts chapter XHTML/HTML into semantic reader blocks (`Heading1`, `Heading2`, `Paragraph`, `Quote`, `Image`, `Separator`).
 pub fn html_to_blocks(html: &str) -> Vec<ReaderBlock> {
+    html_to_blocks_with_base(html, "")
+}
+
+/// Converts chapter XHTML/HTML into semantic reader blocks, resolving relative image URLs against `base_dir`.
+pub fn html_to_blocks_with_base(html: &str, base_dir: &str) -> Vec<ReaderBlock> {
     let mut reader = Reader::from_str(html);
     reader.config_mut().check_end_names = false;
     let mut buf = Vec::new();
     let mut blocks = Vec::new();
     let mut skip_depth: u32 = 0;
+    let mut svg_depth: u32 = 0;
     let mut current_kind = BlockKind::Paragraph;
     let mut current_text = String::new();
 
@@ -399,73 +511,116 @@ pub fn html_to_blocks(html: &str) -> Vec<ReaderBlock> {
         text.clear();
     };
 
+    let push_image_or_alt = |e: &quick_xml::events::BytesStart<'_>,
+                                 blocks: &mut Vec<ReaderBlock>,
+                                 current_kind: BlockKind,
+                                 current_text: &mut String| {
+        let raw_src = attr_value(e, b"src")
+            .or_else(|| attr_value(e, b"href"))
+            .or_else(|| attr_value(e, b"data-src"));
+        if let Some(raw) = raw_src {
+            let trimmed = raw.split('#').next().unwrap_or("").trim();
+            let lower = trimmed.to_ascii_lowercase();
+            if !trimmed.is_empty()
+                && !lower.starts_with("data:")
+                && !lower.starts_with("http://")
+                && !lower.starts_with("https://")
+                && !lower.ends_with(".svg")
+            {
+                flush(blocks, current_kind, current_text);
+                let clean_rel = trimmed.trim_start_matches('/');
+                let resolved = if trimmed.starts_with('/') {
+                    clean_rel.to_string()
+                } else {
+                    resolve_zip_path(base_dir, clean_rel)
+                };
+                if !resolved.is_empty() {
+                    blocks.push(ReaderBlock {
+                        kind: BlockKind::Image,
+                        text: resolved,
+                    });
+                    return;
+                }
+            }
+        }
+        if let Some(alt) = attr_value(e, b"alt") {
+            let clean = normalize_ws(&alt);
+            if !clean.is_empty() && !clean.eq_ignore_ascii_case("cover") {
+                flush(blocks, current_kind, current_text);
+                blocks.push(ReaderBlock {
+                    kind: BlockKind::Quote,
+                    text: format!("[Image: {clean}]"),
+                });
+            }
+        }
+    };
+
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
                 let tag = local_name(e.name().as_ref()).to_ascii_lowercase();
-                if matches!(tag.as_slice(), b"head" | b"script" | b"style" | b"svg") {
+                if matches!(tag.as_slice(), b"head" | b"script" | b"style") {
                     skip_depth += 1;
+                } else if tag.as_slice() == b"svg" {
+                    svg_depth += 1;
                 } else if skip_depth == 0 {
                     match tag.as_slice() {
-                        b"h1" | b"h2" => {
+                        b"img" | b"image" => {
+                            push_image_or_alt(&e, &mut blocks, current_kind, &mut current_text);
+                        }
+                        b"h1" | b"h2" if svg_depth == 0 => {
                             flush(&mut blocks, current_kind, &mut current_text);
                             current_kind = BlockKind::Heading1;
                         }
-                        b"h3" | b"h4" | b"h5" | b"h6" => {
+                        b"h3" | b"h4" | b"h5" | b"h6" if svg_depth == 0 => {
                             flush(&mut blocks, current_kind, &mut current_text);
                             current_kind = BlockKind::Heading2;
                         }
-                        b"blockquote" => {
+                        b"blockquote" if svg_depth == 0 => {
                             flush(&mut blocks, current_kind, &mut current_text);
                             current_kind = BlockKind::Quote;
                         }
-                        b"p" | b"div" | b"li" => {
+                        b"p" | b"div" | b"li" if svg_depth == 0 => {
                             flush(&mut blocks, current_kind, &mut current_text);
                             current_kind = BlockKind::Paragraph;
                         }
-                        b"br" => current_text.push('\n'),
+                        b"br" if svg_depth == 0 => current_text.push('\n'),
                         _ => {}
                     }
                 }
             }
             Ok(Event::Empty(e)) if skip_depth == 0 => {
                 let tag = local_name(e.name().as_ref()).to_ascii_lowercase();
-                if tag.as_slice() == b"br" {
+                if tag.as_slice() == b"br" && svg_depth == 0 {
                     current_text.push('\n');
-                } else if tag.as_slice() == b"hr" {
+                } else if tag.as_slice() == b"hr" && svg_depth == 0 {
                     flush(&mut blocks, current_kind, &mut current_text);
                     blocks.push(ReaderBlock {
                         kind: BlockKind::Separator,
                         text: "* * *".to_string(),
                     });
-                } else if tag.as_slice() == b"img" {
-                    if let Some(alt) = attr_value(&e, b"alt") {
-                        let clean = normalize_ws(&alt);
-                        if !clean.is_empty() && !clean.eq_ignore_ascii_case("cover") {
-                            flush(&mut blocks, current_kind, &mut current_text);
-                            blocks.push(ReaderBlock {
-                                kind: BlockKind::Quote,
-                                text: format!("[Image: {clean}]"),
-                            });
-                        }
-                    }
+                } else if matches!(tag.as_slice(), b"img" | b"image") {
+                    push_image_or_alt(&e, &mut blocks, current_kind, &mut current_text);
                 }
             }
-            Ok(Event::Text(t)) if skip_depth == 0 => {
+            Ok(Event::Text(t)) if skip_depth == 0 && svg_depth == 0 => {
                 if let Ok(raw) = std::str::from_utf8(t.as_ref()) {
                     current_text.push_str(&decode_html_entities(raw));
                 }
             }
-            Ok(Event::CData(t)) if skip_depth == 0 => {
+            Ok(Event::CData(t)) if skip_depth == 0 && svg_depth == 0 => {
                 if let Ok(raw) = std::str::from_utf8(t.as_ref()) {
                     current_text.push_str(raw);
                 }
             }
             Ok(Event::End(e)) => {
                 let tag = local_name(e.name().as_ref()).to_ascii_lowercase();
-                if matches!(tag.as_slice(), b"head" | b"script" | b"style" | b"svg") {
+                if matches!(tag.as_slice(), b"head" | b"script" | b"style") {
                     skip_depth = skip_depth.saturating_sub(1);
+                } else if tag.as_slice() == b"svg" {
+                    svg_depth = svg_depth.saturating_sub(1);
                 } else if skip_depth == 0
+                    && svg_depth == 0
                     && matches!(
                         tag.as_slice(),
                         b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" | b"blockquote" | b"p" | b"div" | b"li"
@@ -537,24 +692,63 @@ fn decode_named_entity(name: &str) -> Option<String> {
 }
 
 fn read_zip_text(archive: &mut ZipArchive<File>, path: &str) -> Result<String, OpenLeafError> {
+    let bytes = read_zip_bytes(archive, path)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn read_zip_bytes(archive: &mut ZipArchive<File>, path: &str) -> Result<Vec<u8>, OpenLeafError> {
     let normalized = normalize_zip_path(path);
     let decoded = urlencoding::decode(&normalized)
         .map(|s| s.into_owned())
         .unwrap_or_else(|_| normalized.clone());
 
     if let Ok(mut entry) = archive.by_name(&normalized) {
-        let mut text = String::new();
-        entry.read_to_string(&mut text)?;
-        return Ok(text);
+        let mut bytes = Vec::with_capacity(entry.size() as usize);
+        entry.read_to_end(&mut bytes)?;
+        return Ok(bytes);
     }
-    let mut entry = archive
-        .by_name(&decoded)
-        .map_err(|_| OpenLeafError::NotFound {
+    if decoded != normalized {
+        if let Ok(mut entry) = archive.by_name(&decoded) {
+            let mut bytes = Vec::with_capacity(entry.size() as usize);
+            entry.read_to_end(&mut bytes)?;
+            return Ok(bytes);
+        }
+    }
+
+    let mut case_match: Option<String> = None;
+    let mut suffix_match: Option<String> = None;
+    let want_lower = decoded.to_ascii_lowercase();
+    let want_base = want_lower.rsplit('/').next().unwrap_or(&want_lower);
+    for i in 0..archive.len() {
+        if let Ok(entry) = archive.by_index(i) {
+            let name = entry.name().to_string();
+            let norm_name = normalize_zip_path(&name);
+            let lower_name = norm_name.to_ascii_lowercase();
+            if lower_name == want_lower {
+                case_match = Some(name);
+                break;
+            }
+            if suffix_match.is_none()
+                && !want_base.is_empty()
+                && lower_name.rsplit('/').next() == Some(want_base)
+            {
+                suffix_match = Some(name);
+            }
+        }
+    }
+
+    if let Some(matched) = case_match.or(suffix_match) {
+        let mut entry = archive.by_name(&matched).map_err(|_| OpenLeafError::NotFound {
             detail: format!("Missing EPUB entry: {normalized}"),
         })?;
-    let mut text = String::new();
-    entry.read_to_string(&mut text)?;
-    Ok(text)
+        let mut bytes = Vec::with_capacity(entry.size() as usize);
+        entry.read_to_end(&mut bytes)?;
+        return Ok(bytes);
+    }
+
+    Err(OpenLeafError::NotFound {
+        detail: format!("Missing EPUB entry: {normalized}"),
+    })
 }
 
 fn local_name(bytes: &[u8]) -> &[u8] {
@@ -679,6 +873,78 @@ mod tests {
         assert_eq!(ch.blocks[1].text, "Hello — world!");
         assert_eq!(ch.blocks[2].kind, BlockKind::Quote);
 
+        let _ = std::fs::remove_file(epub_path);
+    }
+
+    #[test]
+    fn extracts_epub_images_svg_images_and_cover() {
+        let epub_path =
+            std::env::temp_dir().join(format!("openleaf_comic_epub_{}.epub", uuid::Uuid::new_v4()));
+        {
+            let file = File::create(&epub_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let opts = SimpleFileOptions::default();
+
+            zip.start_file("META-INF/container.xml", opts).unwrap();
+            zip.write_all(
+                br#"<?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                </container>"#,
+            )
+            .unwrap();
+
+            zip.start_file("OEBPS/content.opf", opts).unwrap();
+            zip.write_all(
+                br#"<?xml version="1.0" encoding="utf-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>Illustrated Comic EPUB</dc:title>
+                  </metadata>
+                  <manifest>
+                    <item id="ch1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="img1" href="Images/panel1.png" media-type="image/png" properties="cover-image"/>
+                    <item id="img2" href="Images/panel2.jpg" media-type="image/jpeg"/>
+                  </manifest>
+                  <spine><itemref idref="ch1"/></spine>
+                </package>"#,
+            )
+            .unwrap();
+
+            zip.start_file("OEBPS/Text/ch1.xhtml", opts).unwrap();
+            zip.write_all(
+                br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink">
+                <body>
+                  <img src="../Images/panel1.png" alt="Cover"/>
+                  <svg viewBox="0 0 800 1200"><title>Ignored SVG text</title><image xlink:href="../Images/panel2.jpg" width="800" height="1200"/></svg>
+                </body></html>"#,
+            )
+            .unwrap();
+
+            zip.start_file("OEBPS/Images/panel1.png", opts).unwrap();
+            zip.write_all(b"\x89PNG\r\n\x1a\np1").unwrap();
+            zip.start_file("OEBPS/Images/panel2.jpg", opts).unwrap();
+            zip.write_all(b"\xff\xd8\xffp2").unwrap();
+            zip.finish().unwrap();
+        }
+
+        let ch = read_epub_chapter(&epub_path, 0).unwrap();
+        assert_eq!(ch.blocks.len(), 2);
+        assert_eq!(ch.blocks[0].kind, BlockKind::Image);
+        assert_eq!(ch.blocks[0].text, "OEBPS/Images/panel1.png");
+        assert_eq!(ch.blocks[1].kind, BlockKind::Image);
+        assert_eq!(ch.blocks[1].text, "OEBPS/Images/panel2.jpg");
+
+        assert_eq!(
+            read_epub_image(&epub_path, &ch.blocks[1].text).unwrap(),
+            b"\xff\xd8\xffp2"
+        );
+
+        let cover_out = std::env::temp_dir().join(format!("openleaf_cov_{}.png", uuid::Uuid::new_v4()));
+        assert!(extract_epub_cover(&epub_path, &cover_out).unwrap());
+        assert_eq!(std::fs::read(&cover_out).unwrap(), b"\x89PNG\r\n\x1a\np1");
+
+        let _ = std::fs::remove_file(cover_out);
         let _ = std::fs::remove_file(epub_path);
     }
 }

@@ -3,6 +3,7 @@ package com.openleaf.reader.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -50,15 +52,21 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
@@ -76,8 +84,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.openleaf.reader.ui.theme.ReaderPalette
 import com.openleaf.reader.ui.theme.readerPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.openleaf_core.BlockKind
 import uniffi.openleaf_core.Bookmark
 import uniffi.openleaf_core.ChapterContent
@@ -110,6 +120,7 @@ fun ReaderScreen(
     onAddBookmark: (UInt, Double, String) -> Unit,
     onRemoveBookmark: (String) -> Unit,
     onUpdatePreferences: ((ReaderPreferences) -> ReaderPreferences) -> Unit,
+    onLoadEpubImage: suspend (String) -> ByteArray? = { null },
 ) {
     val palette = readerPalette(preferences.theme)
     val textMeasurer = rememberTextMeasurer()
@@ -289,6 +300,7 @@ fun ReaderScreen(
                                 slices = pages[realIdx],
                                 preferences = preferences,
                                 palette = palette,
+                                onLoadEpubImage = onLoadEpubImage,
                             )
                         }
                     }
@@ -538,6 +550,7 @@ private fun BookPageView(
     slices: List<PageSlice>,
     preferences: ReaderPreferences,
     palette: ReaderPalette,
+    onLoadEpubImage: suspend (String) -> ByteArray?,
 ) {
     val overallPct = if (totalChapters == 0u) 0 else {
         val chFraction = pageToOffset(pageIndex, totalPagesInChapter)
@@ -545,11 +558,12 @@ private fun BookPageView(
             .roundToInt()
             .coerceIn(0, 100)
     }
+    val singleFullImage = slices.size == 1 && slices[0].kind == BlockKind.IMAGE
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (singleFullImage) 12.dp else 24.dp),
     ) {
         // Subtle running book header just like a printed novel page
         Box(
@@ -571,7 +585,7 @@ private fun BookPageView(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = if (singleFullImage) Arrangement.Center else Arrangement.spacedBy(12.dp),
         ) {
             slices.forEach { slice ->
                 PageSliceItem(
@@ -579,6 +593,8 @@ private fun BookPageView(
                     fontSizeSp = preferences.fontSizeSp,
                     lineHeightMultiplier = preferences.lineHeightMultiplier,
                     palette = palette,
+                    fullPageImage = singleFullImage,
+                    onLoadEpubImage = onLoadEpubImage,
                 )
             }
         }
@@ -628,9 +644,44 @@ private fun PageSliceItem(
     fontSizeSp: Float,
     lineHeightMultiplier: Float,
     palette: ReaderPalette,
+    fullPageImage: Boolean = false,
+    onLoadEpubImage: suspend (String) -> ByteArray? = { null },
 ) {
     val style = blockTextStyle(slice.kind, fontSizeSp, lineHeightMultiplier, palette)
     when (slice.kind) {
+        BlockKind.IMAGE -> {
+            val bitmap by produceState<ImageBitmap?>(initialValue = null, slice.text) {
+                value = withContext(Dispatchers.IO) {
+                    val bytes = onLoadEpubImage(slice.text) ?: return@withContext null
+                    decodeSampledBitmap(bytes, maxDim = 1800)?.asImageBitmap()
+                }
+            }
+            val imgModifier = if (fullPageImage) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 380.dp)
+            }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap!!,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = imgModifier.clip(RoundedCornerShape(6.dp)),
+                )
+            } else {
+                Box(
+                    modifier = imgModifier.background(
+                        Color.Gray.copy(alpha = 0.12f),
+                        RoundedCornerShape(6.dp),
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = palette.accent)
+                }
+            }
+        }
         BlockKind.QUOTE -> {
             val accent = palette.accent
             Surface(
@@ -703,7 +754,7 @@ private fun blockTextStyle(
         fontSize = fontSizeSp.sp,
         lineHeight = (fontSizeSp * 1.4f).sp,
     )
-    BlockKind.PARAGRAPH -> TextStyle(
+    BlockKind.PARAGRAPH, BlockKind.IMAGE -> TextStyle(
         color = palette?.text ?: androidx.compose.ui.graphics.Color.Unspecified,
         fontFamily = FontFamily.Serif,
         fontSize = fontSizeSp.sp,
@@ -746,6 +797,19 @@ private fun paginateChapterBlocks(
     }
 
     for (block in blocks) {
+        if (block.kind == BlockKind.IMAGE) {
+            if (currentPage.isNotEmpty() &&
+                (currentPage.any { it.kind == BlockKind.IMAGE } || remainingHeight < (heightPx * 0.45f).toInt())
+            ) {
+                sealPage()
+            }
+            currentPage.add(PageSlice(BlockKind.IMAGE, block.text))
+            remainingHeight -= ((heightPx * 0.60f).toInt() + paragraphGapPx)
+            if (remainingHeight <= (heightPx * 0.12f).toInt()) {
+                sealPage()
+            }
+            continue
+        }
         val style = blockTextStyle(block.kind, fontSizeSp, lineHeightMultiplier, palette = null)
         val availWidth = if (block.kind == BlockKind.QUOTE) {
             (widthPx - quoteHorizontalInsetPx).coerceAtLeast(80)

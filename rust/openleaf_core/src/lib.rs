@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod cbz;
 pub mod epub;
 pub mod extensions;
 pub mod models;
@@ -11,8 +12,8 @@ use crate::extensions::{
 };
 use crate::models::{
     BookFormat, Bookmark, BrowseCatalogPage, CatalogBook, CatalogSource, ChapterContent,
-    ChapterSummary, ExtensionTestResult, LibraryBook, LibraryExtension, OpenLeafError,
-    ReaderPreferences, ReadingStats, WebSite,
+    ChapterSummary, ComicDirection, ExtensionTestResult, LibraryBook, LibraryExtension,
+    OpenLeafError, ReaderPreferences, ReadingStats, WebSite,
 };
 use crate::store::LibraryStore;
 use chrono::Local;
@@ -117,25 +118,34 @@ impl OpenLeafEngine {
 
     /// Downloads a book from an online catalog or extension into local storage and adds it to the library.
     pub fn download_and_add_book(&self, book: CatalogBook) -> Result<LibraryBook, OpenLeafError> {
-        let books_dir = {
+        let (books_dir, covers_dir) = {
             let guard = self.lock_store()?;
             if let Ok(existing) = guard.get_book(&book.id) {
                 if Path::new(&existing.file_path).exists() {
                     return Ok(existing);
                 }
             }
-            guard.books_dir().to_path_buf()
+            (guard.books_dir().to_path_buf(), guard.covers_dir().to_path_buf())
         };
 
         let (file_path, format) = catalog::download_catalog_book(&book, &books_dir)?;
         let total_chapters = count_book_chapters(Path::new(&file_path), format)?;
+        let safe_cover_id: String = book
+            .id
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let cover_url = book.cover_url.or_else(|| {
+            extract_cover_uri(&PathBuf::from(&file_path), format, &covers_dir, &safe_cover_id)
+        });
+        let comic_direction = infer_default_comic_direction(&book.title, format);
         let entry = LibraryBook {
             id: book.id,
             title: book.title,
             authors: book.authors,
             format,
             file_path,
-            cover_url: book.cover_url,
+            cover_url,
             source_label: book.source_name,
             total_chapters,
             current_chapter: 0,
@@ -145,13 +155,14 @@ impl OpenLeafEngine {
             last_read_epoch_sec: None,
             total_reading_seconds: 0,
             is_finished: false,
+            comic_direction,
         };
 
         let mut guard = self.lock_store()?;
         guard.upsert_book(entry)
     }
 
-    /// Copies a user-selected local EPUB, PDF, or TXT file into app storage and indexes it.
+    /// Copies a user-selected local EPUB, CBZ, PDF, or TXT file into app storage and indexes it.
     pub fn import_local_book(
         &self,
         source_path: String,
@@ -167,19 +178,16 @@ impl OpenLeafEngine {
         let format = BookFormat::from_path(&hint_name)
             .or_else(|| BookFormat::from_path(&source_path))
             .ok_or_else(|| OpenLeafError::InvalidInput {
-                detail: "Only .epub, .pdf, and .txt files are supported".to_string(),
+                detail: "Only .epub, .pdf, .txt, and .cbz files are supported".to_string(),
             })?;
 
         let book_id = format!("local:{}", uuid::Uuid::new_v4());
-        let books_dir = {
+        let (books_dir, covers_dir) = {
             let guard = self.lock_store()?;
-            guard.books_dir().to_path_buf()
+            (guard.books_dir().to_path_buf(), guard.covers_dir().to_path_buf())
         };
-        let dest_path: PathBuf = books_dir.join(format!(
-            "{}.{}",
-            book_id.replace(':', "_"),
-            format.extension()
-        ));
+        let safe_id = book_id.replace(':', "_");
+        let dest_path: PathBuf = books_dir.join(format!("{safe_id}.{}", format.extension()));
         fs::copy(src, &dest_path)?;
 
         let (title, authors, total_chapters) = match format {
@@ -192,8 +200,15 @@ impl OpenLeafEngine {
                 let count = txt::txt_chapters(&dest_path)?.len().max(1) as u32;
                 (title, vec!["Local File".to_string()], count)
             }
+            BookFormat::Cbz => {
+                let title = clean_stem(&hint_name);
+                let count = cbz::list_cbz_pages(&dest_path)?.len().max(1) as u32;
+                (title, vec!["Local Comic / Manga".to_string()], count)
+            }
             BookFormat::Pdf => (clean_stem(&hint_name), vec!["Local PDF".to_string()], 1),
         };
+        let cover_url = extract_cover_uri(&dest_path, format, &covers_dir, &safe_id);
+        let comic_direction = infer_default_comic_direction(&title, format);
 
         let entry = LibraryBook {
             id: book_id,
@@ -201,7 +216,7 @@ impl OpenLeafEngine {
             authors,
             format,
             file_path: dest_path.to_string_lossy().into_owned(),
-            cover_url: None,
+            cover_url,
             source_label: "Local Library".to_string(),
             total_chapters,
             current_chapter: 0,
@@ -211,6 +226,62 @@ impl OpenLeafEngine {
             last_read_epoch_sec: None,
             total_reading_seconds: 0,
             is_finished: false,
+            comic_direction,
+        };
+
+        let mut guard = self.lock_store()?;
+        guard.upsert_book(entry)
+    }
+
+    /// Packs ordered local image files (e.g. captured from a webcomic chapter) into a `.cbz` book.
+    pub fn pack_comic_cbz(
+        &self,
+        title: String,
+        source_label: String,
+        image_paths: Vec<String>,
+        cover_url: Option<String>,
+        direction: ComicDirection,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let book_id = format!("webcomic:{}", uuid::Uuid::new_v4());
+        let (books_dir, covers_dir) = {
+            let guard = self.lock_store()?;
+            (guard.books_dir().to_path_buf(), guard.covers_dir().to_path_buf())
+        };
+        let safe_id = book_id.replace(':', "_");
+        let dest_path = books_dir.join(format!("{safe_id}.cbz"));
+        let packed_count = cbz::create_cbz_from_images(&dest_path, &image_paths)?;
+
+        let clean_title = if title.trim().is_empty() {
+            "Web Comic".to_string()
+        } else {
+            title.trim().to_string()
+        };
+        let clean_source = if source_label.trim().is_empty() {
+            "Web Capture".to_string()
+        } else {
+            source_label.trim().to_string()
+        };
+        let final_cover = cover_url.or_else(|| {
+            extract_cover_uri(&dest_path, BookFormat::Cbz, &covers_dir, &safe_id)
+        });
+
+        let entry = LibraryBook {
+            id: book_id,
+            title: clean_title,
+            authors: vec![clean_source.clone()],
+            format: BookFormat::Cbz,
+            file_path: dest_path.to_string_lossy().into_owned(),
+            cover_url: final_cover,
+            source_label: clean_source,
+            total_chapters: packed_count.max(1),
+            current_chapter: 0,
+            chapter_scroll_offset: 0.0,
+            progress_percent: 0.0,
+            added_at_epoch_sec: Local::now().timestamp(),
+            last_read_epoch_sec: None,
+            total_reading_seconds: 0,
+            is_finished: false,
+            comic_direction: direction,
         };
 
         let mut guard = self.lock_store()?;
@@ -229,7 +300,7 @@ impl OpenLeafEngine {
         guard.remove_book(&book_id)
     }
 
-    /// Lists chapters (TOC) for an EPUB or TXT book.
+    /// Lists chapters (TOC) for an EPUB/TXT book or page entries for a PDF/CBZ book.
     pub fn get_chapters(&self, book_id: String) -> Result<Vec<ChapterSummary>, OpenLeafError> {
         let book = {
             let guard = self.lock_store()?;
@@ -239,6 +310,15 @@ impl OpenLeafEngine {
         match book.format {
             BookFormat::Epub => Ok(epub::parse_epub_metadata(path)?.chapters),
             BookFormat::Txt => txt::txt_chapters(path),
+            BookFormat::Cbz => {
+                let pages = cbz::list_cbz_pages(path)?;
+                Ok((0..pages.len() as u32)
+                    .map(|i| ChapterSummary {
+                        index: i,
+                        title: format!("Page {}", i + 1),
+                    })
+                    .collect())
+            }
             BookFormat::Pdf => Ok((0..book.total_chapters.max(1))
                 .map(|i| ChapterSummary {
                     index: i,
@@ -262,10 +342,55 @@ impl OpenLeafEngine {
         match book.format {
             BookFormat::Epub => epub::read_epub_chapter(path, chapter_index),
             BookFormat::Txt => txt::read_txt_chapter(path, chapter_index),
+            BookFormat::Cbz => Err(OpenLeafError::InvalidInput {
+                detail: "CBZ comics render via the comic page reader".to_string(),
+            }),
             BookFormat::Pdf => Err(OpenLeafError::InvalidInput {
                 detail: "PDF books render via the native PDF page viewer".to_string(),
             }),
         }
+    }
+
+    /// Reads raw image bytes for a single page (`0`-based) of a `.cbz` comic or manga archive.
+    pub fn read_cbz_page(&self, book_id: String, page_index: u32) -> Result<Vec<u8>, OpenLeafError> {
+        let book = {
+            let guard = self.lock_store()?;
+            guard.get_book(&book_id)?
+        };
+        if book.format != BookFormat::Cbz {
+            return Err(OpenLeafError::InvalidInput {
+                detail: "read_cbz_page requires a CBZ comic book".to_string(),
+            });
+        }
+        cbz::read_cbz_page_bytes(Path::new(&book.file_path), page_index)
+    }
+
+    /// Reads raw image bytes for an embedded illustration or comic page inside an `.epub` archive.
+    pub fn read_epub_image(
+        &self,
+        book_id: String,
+        entry_path: String,
+    ) -> Result<Vec<u8>, OpenLeafError> {
+        let book = {
+            let guard = self.lock_store()?;
+            guard.get_book(&book_id)?
+        };
+        if book.format != BookFormat::Epub {
+            return Err(OpenLeafError::InvalidInput {
+                detail: "read_epub_image requires an EPUB book".to_string(),
+            });
+        }
+        epub::read_epub_image(Path::new(&book.file_path), &entry_path)
+    }
+
+    /// Updates comic/manga reading direction (`Ltr`, `Rtl`, or `Webtoon`) for a library item.
+    pub fn set_comic_direction(
+        &self,
+        book_id: String,
+        direction: ComicDirection,
+    ) -> Result<LibraryBook, OpenLeafError> {
+        let mut guard = self.lock_store()?;
+        guard.set_comic_direction(&book_id, direction)
     }
 
     /// Updates saved chapter/page progress and completion status.
@@ -526,7 +651,41 @@ fn count_book_chapters(path: &Path, format: BookFormat) -> Result<u32, OpenLeafE
     match format {
         BookFormat::Epub => Ok(epub::parse_epub_metadata(path)?.chapters.len().max(1) as u32),
         BookFormat::Txt => Ok(txt::txt_chapters(path)?.len().max(1) as u32),
+        BookFormat::Cbz => Ok(cbz::list_cbz_pages(path)?.len().max(1) as u32),
         BookFormat::Pdf => Ok(1),
+    }
+}
+
+fn extract_cover_uri(
+    book_path: &Path,
+    format: BookFormat,
+    covers_dir: &Path,
+    safe_id: &str,
+) -> Option<String> {
+    let dest = covers_dir.join(format!("{safe_id}.cover"));
+    let ok = match format {
+        BookFormat::Cbz => cbz::extract_cbz_cover(book_path, &dest).unwrap_or(false),
+        BookFormat::Epub => epub::extract_epub_cover(book_path, &dest).unwrap_or(false),
+        BookFormat::Pdf | BookFormat::Txt => false,
+    };
+    if ok && dest.exists() {
+        Some(format!("file://{}", dest.to_string_lossy()))
+    } else {
+        None
+    }
+}
+
+fn infer_default_comic_direction(title: &str, format: BookFormat) -> ComicDirection {
+    if format != BookFormat::Cbz {
+        return ComicDirection::Ltr;
+    }
+    let lower = title.to_ascii_lowercase();
+    if lower.contains("webtoon") || lower.contains("manhwa") || lower.contains("manhua") {
+        ComicDirection::Webtoon
+    } else if lower.contains("manga") || lower.contains("vol.") && lower.contains("jp") {
+        ComicDirection::Rtl
+    } else {
+        ComicDirection::Ltr
     }
 }
 

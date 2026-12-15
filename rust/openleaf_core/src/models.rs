@@ -6,6 +6,7 @@ pub enum BookFormat {
     Epub,
     Pdf,
     Txt,
+    Cbz,
 }
 
 impl BookFormat {
@@ -15,6 +16,7 @@ impl BookFormat {
             BookFormat::Epub => "epub",
             BookFormat::Pdf => "pdf",
             BookFormat::Txt => "txt",
+            BookFormat::Cbz => "cbz",
         }
     }
 
@@ -27,10 +29,24 @@ impl BookFormat {
             Some(BookFormat::Pdf)
         } else if lower.ends_with(".txt") {
             Some(BookFormat::Txt)
+        } else if lower.ends_with(".cbz") {
+            Some(BookFormat::Cbz)
         } else {
             None
         }
     }
+}
+
+/// Page reading mode for comic books and manga archives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
+pub enum ComicDirection {
+    /// Standard left-to-right comic pagination.
+    #[default]
+    Ltr,
+    /// Right-to-left manga pagination.
+    Rtl,
+    /// Continuous vertical webtoon scroll strip.
+    Webtoon,
 }
 
 /// Online open-access library providers integrated into the search engine.
@@ -171,6 +187,8 @@ pub struct LibraryBook {
     pub last_read_epoch_sec: Option<i64>,
     pub total_reading_seconds: u64,
     pub is_finished: bool,
+    #[serde(default)]
+    pub comic_direction: ComicDirection,
 }
 
 /// Table-of-contents entry for an EPUB or TXT book.
@@ -188,6 +206,7 @@ pub enum BlockKind {
     Paragraph,
     Quote,
     Separator,
+    Image,
 }
 
 /// Single renderable block in a reflowable chapter.
@@ -282,7 +301,7 @@ pub enum OpenLeafError {
     NotFound { detail: String },
     #[error("Invalid input: {detail}")]
     InvalidInput { detail: String },
-    #[error("No downloadable EPUB or PDF format available: {detail}")]
+    #[error("No downloadable EPUB, PDF, or CBZ format available: {detail}")]
     NoDownloadableFormat { detail: String },
 }
 

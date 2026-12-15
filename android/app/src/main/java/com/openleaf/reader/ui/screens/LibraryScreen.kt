@@ -370,7 +370,7 @@ private fun EmptyLibraryCard(
 }
 
 private fun unitLabel(book: LibraryBook): String = when (book.format) {
-    BookFormat.PDF -> "Page ${book.currentChapter + 1u}/${book.totalChapters.coerceAtLeast(1u)}"
+    BookFormat.PDF, BookFormat.CBZ -> "Page ${book.currentChapter + 1u}/${book.totalChapters.coerceAtLeast(1u)}"
     else -> "Ch. ${book.currentChapter + 1u}/${book.totalChapters.coerceAtLeast(1u)}"
 }
 
