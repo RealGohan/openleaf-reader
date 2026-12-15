@@ -1,0 +1,27 @@
+# Rust build artifacts
+rust/target/
+**/*.rs.bk
+
+# Android & Gradle build outputs
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.apk
+*.ap_
+*.aab
+
+# Compiled native shared libraries (rebuilt via build-android / cargo-ndk)
+android/app/src/main/jniLibs/**/*.so
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.part
+*.log
