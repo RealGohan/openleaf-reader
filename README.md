@@ -48,6 +48,12 @@ An open-source, Kindle-style Android e-reader powered by a **Rust core engine** 
 
 ---
 
+## Download Prebuilt APK
+
+Prebuilt universal debug APKs (bundling `arm64-v8a`, `armeabi-v7a`, and `x86_64`) are available on the **[GitHub Releases](https://github.com/RealGohan/openleaf-reader/releases/latest)** page.
+
+---
+
 ## Build from Source
 
 ### Prerequisites
